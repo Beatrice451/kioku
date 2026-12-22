@@ -44,6 +44,8 @@ ApplicationWindow {
             left: 0
         })
     property int page: 0
+    property int statsDeck: 0
+    property double shownAt: 0
     property bool zen: false
     property bool wide: width >= 900
     property bool expanded: !!db.expanded && wide
@@ -67,6 +69,7 @@ ApplicationWindow {
     function payload(q) {
         q.view = page === 1 ? "browse" : page === 4 ? "review" : "summary";
         q.selected = selected;
+        q.statsDeck = page === 2 ? statsDeck : 0;
         q.offset = offset;
         if (page === 1 || filtered) {
             q.tag = tagFilter;
@@ -189,6 +192,7 @@ ApplicationWindow {
         audio.stop();
         revealed = false;
         queue = db.cards;
+        shownAt = Date.now();
         appear.restart();
         if (db.demo && initialPage === "review" && !reviewShot) {
             reviewShot = true;
@@ -218,6 +222,7 @@ ApplicationWindow {
             op: "rate",
             id: card.id,
             revision: card.revision,
+            elapsed: Math.max(0, Date.now() - shownAt),
             rating: i
         })) {
             done++;
@@ -870,69 +875,204 @@ ApplicationWindow {
                 }
             }
         }
-        ColumnLayout {
+        Flickable {
             visible: page === 2
             anchors.fill: parent
-            anchors.topMargin: 96
-            anchors.bottomMargin: 24
-            spacing: 16
-            Heading {
-                text: db.days.reduce((a, b) => a + b, 0) + " answers in 91 days"
-            }
-            Box {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(255, w.height * .34)
-                Grid {
-                    anchors.centerIn: parent
-                    rows: 7
-                    columns: 13
-                    flow: Grid.TopToBottom
-                    spacing: 4
-                    Repeater {
-                        model: 91
-                        Rectangle {
-                            required property int index
-                            property int n: db.days[index]
-                            width: Math.min(26, (parent.parent.height - 55) / 7)
-                            height: width
-                            radius: 5
-                            color: n ? Qt.tint("#403652", Qt.rgba(.78, .7, 1, Math.min(1, n / 30))) : "#33313d"
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                ToolTip.visible: containsMouse
-                                ToolTip.text: Qt.formatDate(new Date(Date.now() - (90 - index) * 86400000), "MMM d") + " · " + parent.n
-                            }
-                        }
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Repeater {
-                    model: 4
-                    Box {
-                        required property int index
+            anchors.topMargin: 94
+            anchors.bottomMargin: 20
+            clip: true
+            contentHeight: statContent.implicitHeight
+            ScrollBar.vertical: ScrollBar {}
+            ColumnLayout {
+                id: statContent
+                width: parent.width
+                spacing: 16
+                readonly property int count: db.days.reduce((a, b) => a + b, 0)
+                RowLayout {
+                    Heading {
+                        text: "Last 91 days"
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 92
-                        radius: 18
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 3
-                            T {
-                                text: ["Again", "Hard", "Good", "Easy"][index]
-                                color: dim
+                    }
+                    Pick {
+                        Layout.preferredWidth: Math.min(290, statContent.width * .52)
+                        model: [
+                            {
+                                id: 0,
+                                path: "All decks"
                             }
-                            Heading {
-                                text: db.ratings[index] || 0
-                                color: lilac
+                        ].concat(db.decks)
+                        textRole: "path"
+                        valueRole: "id"
+                        currentIndex: Math.max(0, model.findIndex(d => d.id === statsDeck))
+                        onActivated: {
+                            statsDeck = currentValue;
+                            refresh();
+                        }
+                    }
+                }
+                RowLayout {
+                    spacing: 12
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: 3
+                        Box {
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 106
+                            radius: 18
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 5
+                                T {
+                                    text: ["Answers", "Study time", "Per answer"][index]
+                                    color: dim
+                                    font.pixelSize: 14
+                                }
+                                Heading {
+                                    font.pixelSize: statContent.width > 580 ? 25 : 19
+                                    color: [lilac, tones[2], tones[1]][index]
+                                    text: [statContent.count, db.timed ? Math.floor(db.elapsed / 60000) + "m " + Math.floor(db.elapsed / 1000 % 60) + "s" : "—", db.timed ? (db.elapsed / db.timed / 1000).toFixed(1) + " s" : "—"][index]
+                                }
                             }
                         }
                     }
                 }
-            }
-            Item {
-                Layout.fillHeight: true
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: statContent.width > 730 ? 2 : 1
+                    rowSpacing: 16
+                    columnSpacing: 16
+                    Box {
+                        Layout.preferredWidth: statContent.width * .54
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 284
+                        Heading {
+                            x: 22
+                            y: 18
+                            text: "Activity"
+                            font.pixelSize: 18
+                        }
+                        T {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 22
+                            y: 23
+                            text: db.days.filter(n => n > 0).length + " active days"
+                            color: dim
+                            font.pixelSize: 13
+                        }
+                        Grid {
+                            id: heatmap
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: 6
+                            columns: 13
+                            rows: 7
+                            spacing: 5
+                            flow: Grid.TopToBottom
+                            Repeater {
+                                model: 91
+                                Rectangle {
+                                    required property int index
+                                    property int n: db.days[index]
+                                    width: Math.min(22, Math.floor((heatmap.parent.width - 108) / 13))
+                                    height: width
+                                    radius: 5
+                                    color: n ? Qt.tint("#403652", Qt.rgba(.78, .7, 1, Math.min(1, n / 30))) : "#33313d"
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        ToolTip.visible: containsMouse
+                                        ToolTip.text: {
+                                            let d = new Date((db.today || "2000-01-01") + "T12:00:00");
+                                            d.setDate(d.getDate() + index - 90);
+                                            return Qt.formatDate(d, "MMM d") + "  ·  " + parent.n;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row {
+                            spacing: 6
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 15
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            T {
+                                text: "Less"
+                                color: dim
+                                font.pixelSize: 12
+                            }
+                            Repeater {
+                                model: ["#33313d", "#52496e", "#8776b3", "#c7b9fc"]
+                                Rectangle {
+                                    width: 14
+                                    height: 14
+                                    radius: 4
+                                    color: modelData
+                                }
+                            }
+                            T {
+                                text: "More"
+                                color: dim
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                    Box {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: statContent.width * .42
+                        Layout.preferredHeight: 284
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 22
+                            spacing: 15
+                            Heading {
+                                text: "Answer ratings"
+                                font.pixelSize: 18
+                            }
+                            Repeater {
+                                model: 4
+                                Column {
+                                    required property int index
+                                    property int n: db.ratings[index] || 0
+                                    property real portion: statContent.count ? n / statContent.count : 0
+                                    width: parent.width
+                                    spacing: 7
+                                    RowLayout {
+                                        width: parent.width
+                                        T {
+                                            text: ["Again", "Hard", "Good", "Easy"][index]
+                                            Layout.fillWidth: true
+                                        }
+                                        T {
+                                            text: n + "   ·   " + Math.round(portion * 100) + "%"
+                                            color: dim
+                                            font.pixelSize: 14
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 7
+                                        radius: 4
+                                        color: "#34303e"
+                                        Rectangle {
+                                            height: 7
+                                            radius: 4
+                                            width: parent.width * portion
+                                            color: [tones[1], "#f6c593", tones[2], lilac][index]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                T {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: "Timing includes " + (db.timed || 0) + " answers, capped at 60 seconds each."
+                    font.pixelSize: 13
+                    color: dim
+                }
             }
         }
         Flickable {

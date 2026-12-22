@@ -30,8 +30,14 @@ pub fn populate(db: &Connection, now: i64) -> Result<()> {
     for (i, n) in [12, 22, 15, 28, 18, 31, 9].iter().enumerate() {
         for j in 0..*n {
             db.execute(
-                "INSERT INTO reviews(card,at,rating,last) VALUES(?,?,3,?)",
-                params![j % 12 + 1, now - (6 - i as i64) * 86400, now - 86400 * 10],
+                "INSERT INTO reviews(card,at,rating,last,elapsed_ms) VALUES(?,?,?, ?,?)",
+                params![
+                    j % 12 + 1,
+                    now - (6 - i as i64) * 86400,
+                    [3, 3, 2, 3, 4, 3, 1, 3, 3, 4][j as usize % 10],
+                    now - 86400 * 10,
+                    3000 + (j * 1733) % 7000
+                ],
             )?;
         }
     }

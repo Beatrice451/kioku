@@ -234,6 +234,7 @@ mod tests {
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
+        db.execute_batch(stats::V4)?;
         db.execute_batch(
             "INSERT INTO decks(name) VALUES('Genki');
  INSERT INTO decks(name,parent) VALUES('Lesson',1);

@@ -121,7 +121,7 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
             ensure!((1..=4).contains(&rating), "Invalid rating");
             study::validate(db, q, now, limit, id)?;
             let (x, t) = options(db, id, now, ret, q)?[rating as usize - 1].clone();
-            ensure!(db.execute("INSERT INTO reviews(card,at,rating,due,last,stability,difficulty,fast) SELECT id,?,?,due,last,stability,difficulty,fast FROM cards WHERE id=? AND revision=? AND due<=?",params![now,rating,id,q["revision"].as_i64(),now])?==1,"Card is no longer due");
+            ensure!(db.execute("INSERT INTO reviews(card,at,rating,due,last,stability,difficulty,fast,elapsed_ms) SELECT id,?,?,due,last,stability,difficulty,fast,? FROM cards WHERE id=? AND revision=? AND due<=?",params![now,rating,q["elapsed"].as_i64().map(|x|x.clamp(0,60000)),id,q["revision"].as_i64(),now])?==1,"Card is no longer due");
             db.execute("UPDATE cards SET due=?,last=?,stability=?,difficulty=?,fast=?,revision=revision+1 WHERE id=?",params![now+t,now,x.memory.stability,x.memory.difficulty,x.memory.stability_fast,id])?;
         }
         "undo" => {
@@ -138,30 +138,13 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         "list" => {}
         _ => bail!("Unknown operation"),
     }
-    let mut days = [0i64; 91];
     let (left, review_left) = study::allowances(db, q, now, limit)?;
-    let mut ratings = [0; 4];
-    let mut undo = 0;
-    let today = study::day(now)?;
-    let mut stmt = db.prepare(
-        "SELECT at,rating,last IS NULL,id,due IS NOT NULL FROM reviews WHERE at>=? ORDER BY id",
-    )?;
-    let mut rows = stmt.query([now - 92 * 86400])?;
-    while let Some(r) = rows.next()? {
-        let age = (today - study::day(r.get(0)?)?).num_days();
-        if (0..91).contains(&age) {
-            days[90 - age as usize] += 1;
-            let rating = r.get::<_, usize>(1)?;
-            ensure!((1..=4).contains(&rating), "Invalid rating in history");
-            ratings[rating - 1] += 1;
-        }
-        if age == 0 {
-            if r.get(4)? {
-                undo = r.get(3)?;
-            }
-        }
-    }
-    let mut out = json!({"focus":focus,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":left,"reviewLeft":review_left,"limit":limit,"retention":(ret*100.).round() as i32});
+    let mut out = stats::history(db, now, q["statsDeck"].as_i64().unwrap_or(0))?;
+    out["focus"] = json!(focus);
+    out["left"] = json!(left);
+    out["reviewLeft"] = json!(review_left);
+    out["limit"] = json!(limit);
+    out["retention"] = json!((ret * 100.).round() as i32);
     query::fill(db, q, &mut out, now)?;
     if !report.is_null() {
         out["imported"] = report["inserted"].clone();
@@ -177,6 +160,7 @@ mod tests {
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
+        db.execute_batch(stats::V4)?;
         execute(&db, &json!({"op":"deck","name":"Genki"}), 100, 0.9, 10)?;
         execute(
             &db,
@@ -252,6 +236,7 @@ fn custom_steps_and_cap() -> Result<()> {
     db.execute_batch(include_str!("schema.sql"))?;
     db.execute_batch(decks::V2)?;
     db.execute_batch(languages::V3)?;
+    db.execute_batch(stats::V4)?;
     db.execute_batch("INSERT INTO decks(name) VALUES('Genki')")?;
     save(&db, &json!({"front":"猫","meaning":"Cat","deck":1}))?;
     let q = json!({"op":"preview","id":1,"again":4,"maximum":1});

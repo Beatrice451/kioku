@@ -183,9 +183,20 @@ pub fn restore(db: &mut Connection, data: &Path, path: &Path) -> Result<PathBuf>
         );
         source.execute_batch(languages::V3)?;
     }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 3 {
+        let empty = Connection::open_in_memory()?;
+        empty.execute_batch(include_str!("schema.sql"))?;
+        empty.execute_batch(decks::V2)?;
+        empty.execute_batch(languages::V3)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v3 collection"
+        );
+        source.execute_batch(stats::V4)?;
+    }
     ensure!(
         schema(&source)? == schema(db)?
-            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 3,
+            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 4,
         "Incompatible collection"
     );
     ensure!(
@@ -244,6 +255,7 @@ mod tests {
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
+        db.execute_batch(stats::V4)?;
         Ok((dir, db))
     }
     #[test]

@@ -23,7 +23,7 @@ PYTEST
 python3 - "$work" <<'PYTEST'
 import pathlib,sqlite3,sys
 p=pathlib.Path(sys.argv[1])/'data/kioku'
-for version,file in [(1,'backups/before-v2.db'),(2,'backups/before-v3.db'),(3,'collection.db')]:
+for version,file in [(1,'backups/before-v2.db'),(2,'backups/before-v3.db'),(3,'backups/before-v4.db'),(4,'collection.db')]:
     with sqlite3.connect(p/file) as db:
         assert db.execute('pragma user_version').fetchone()==(version,)
         assert db.execute('select due,stability from cards').fetchone()==(86500,2)

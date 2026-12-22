@@ -4,6 +4,7 @@ mod ipc;
 mod languages;
 mod media;
 mod query;
+mod stats;
 mod study;
 mod table;
 mod theme;
@@ -45,18 +46,22 @@ fn run(q: &Value) -> Result<Value> {
     let demo = env::args().any(|a| a == "--demo");
     let now = chrono::Local::now();
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(version <= 3, "Newer collection format");
+    ensure!(version <= 4, "Newer collection format");
     if version == 1 {
         decks::migrate(&mut db, &data.join("backups"))?;
     }
     if version == 1 || version == 2 {
         languages::migrate(&mut db, &data.join("backups"))?;
     }
+    if (1..=3).contains(&version) {
+        stats::migrate(&mut db, &data.join("backups"))?;
+    }
     if version == 0 {
         let tx = db.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.execute_batch(decks::V2)?;
         tx.execute_batch(languages::V3)?;
+        tx.execute_batch(stats::V4)?;
         if demo {
             demo::populate(&tx, now.timestamp())?;
         }
@@ -211,7 +216,8 @@ fn main() -> Result<()> {
     println!(
         "{}",
         match a[0].as_str() {
-            "stats" => json!({"days":v["days"],"ratings":v["ratings"],"cards":v["total"]}),
+            "stats" =>
+                json!({"days":v["days"],"ratings":v["ratings"],"cards":v["total"],"timed":v["timed"],"elapsed":v["elapsed"]}),
             "backup" | "audit" | "restore" => v,
             _ => v["decks"].clone(),
         }
