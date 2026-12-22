@@ -3,6 +3,9 @@ pub fn populate(db: &Connection, now: i64) -> Result<()> {
     for d in ["Vocabulary", "Kanji", "Grammar", "Sentences"] {
         db.execute("INSERT INTO decks(name) VALUES(?)", [d])?;
     }
+    db.execute_batch(
+        "INSERT INTO decks(name) VALUES('Genki I');UPDATE decks SET parent=5 WHERE id<=4;",
+    )?;
     for (i, line) in include_str!("demo.tsv").lines().enumerate() {
         let f = line.split('\t').collect::<Vec<_>>();
         let deck: i64 = f[0].parse()?;
@@ -19,6 +22,7 @@ pub fn populate(db: &Connection, now: i64) -> Result<()> {
             )?;
         }
     }
+    db.execute_batch("UPDATE notes SET tags='genki/02' WHERE id%2=0;UPDATE notes SET tags='genki/02 noun' WHERE deck=1 AND id%2=0;UPDATE notes SET tags='genki/01 noun' WHERE id=1;")?;
     for (i, n) in [12, 22, 15, 28, 18, 31, 9].iter().enumerate() {
         for j in 0..*n {
             db.execute(

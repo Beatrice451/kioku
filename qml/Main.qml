@@ -1,3 +1,5 @@
+import "Blocks.js" as Blocks
+import QtQuick.Dialogs
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -78,9 +80,44 @@ ApplicationWindow {
                 name: "All decks"
             }).name;
     }
-    function pending(id) {
+    property var folded: []
+    readonly property var deckMap: {
+        let map = {};
+        for (let d of db.decks)
+            map[d.id] = d;
+        return map;
+    }
+    function containsDeck(id, child) {
+        return !id || child === id || (deckMap[child] && deckMap[child].ancestors.includes(id));
+    }
+    function tagsOf(c) {
+        return c.tags.split(/\s+/).filter(Boolean);
+    }
+    readonly property var tagPaths: {
+        let all = [];
+        for (let c of db.cards)
+            if (!c.reverse)
+                for (let tag of tagsOf(c)) {
+                    let part = "";
+                    for (let segment of tag.split("/").filter(Boolean)) {
+                        part = part ? part + "/" + segment : segment;
+                        if (!all.includes(part))
+                            all.push(part);
+                    }
+                }
+        return ["All tags"].concat(all.sort());
+    }
+    property string tagFilter: ""
+    function matchesTag(c) {
+        return !tagFilter || tagsOf(c).some(t => t === tagFilter || t.startsWith(tagFilter + "/"));
+    }
+    function matchesSearch(c) {
+        return matchesTag(c) && containsDeck(selected, c.deck) && [c.front, c.reading.replace(/\|/g, ""), c.meaning, c.tags, c.extra, deckName(c.deck)].join(" ").toLowerCase().includes(search.text.toLowerCase());
+    }
+    property bool filtered: false
+    function pending(id, filter = false) {
         let n = db.left;
-        return due.filter(c => (!id || c.deck === id) && (c.state !== 0 || n-- > 0));
+        return due.filter(c => containsDeck(id, c.deck) && (!filter || matchesSearch(c)) && (c.state !== 0 || n-- > 0));
     }
     function navigate(i) {
         audio.stop();
@@ -88,11 +125,14 @@ ApplicationWindow {
         zen = false;
         narrowMenu = false;
         selected = 0;
+        tagFilter = "";
+        search.clear();
         call({
             op: "list"
         });
     }
-    function start(id) {
+    function start(id, bySearch = false) {
+        filtered = bySearch;
         call({
             op: "list"
         });
@@ -104,11 +144,12 @@ ApplicationWindow {
     function nextCard() {
         audio.stop();
         revealed = false;
-        let list = pending(selected);
+        let list = pending(selected, filtered);
         let p = list.findIndex(c => c.id === db.focus);
         if (p > 0)
             list.unshift(list.splice(p, 1)[0]);
         queue = list;
+        appear.restart();
     }
     function flip() {
         if (!revealed && queue.length && call({
@@ -116,12 +157,14 @@ ApplicationWindow {
             id: card.id
         })) {
             revealed = true;
+            appear.restart();
             play();
         }
     }
     function play() {
         if (card.audio) {
-            audio.source = "file://" + card.audio;
+            let local = card.audio.startsWith("media/") ? db.dataRoot + "/" + card.audio : card.audio;
+            audio.source = fileUrl(local);
             audio.play();
         }
     }
@@ -161,6 +204,7 @@ ApplicationWindow {
     }
     function deckDialog(id) {
         dialog.did = id;
+        parentBox.currentIndex = Math.max(0, parentBox.model.findIndex(d => d.id === (id ? deckMap[id].parentId : 0)));
         deckTitle.text = id ? deckName(id) : "";
         dialog.open();
         deckTitle.forceActiveFocus();
@@ -369,7 +413,7 @@ ApplicationWindow {
                 onClicked: navigate(0)
             }
             T {
-                text: page === 4 ? deckName(selected) : labels[page]
+                text: page === 4 ? (filtered ? tagFilter || "Selection" : deckName(selected)) : labels[page]
                 font.pixelSize: page === 4 ? 22 : 29
                 weight: 755
                 height: 42
@@ -559,14 +603,15 @@ ApplicationWindow {
                     anchors.topMargin: 48
                     anchors.bottomMargin: 10
                     clip: true
-                    model: db.decks
+                    model: db.decks.filter(d => !d.ancestors.some(a => folded.includes(a)))
                     ScrollBar.vertical: ScrollBar {}
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
-                        property var list: due.filter(c => c.deck === modelData.id)
+                        property var list: due.filter(c => containsDeck(modelData.id, c.deck))
+                        property int inset: Math.min(modelData.ancestors.length * 24, Math.max(0, width - 216 - deckTable.cell * 3))
                         width: ListView.view.width
-                        height: Math.min(76, Math.max(52, ListView.view.height / 4))
+                        height: Math.min(76, Math.max(52, ListView.view.height / Math.min(5, Math.max(4, ListView.view.count))))
                         color: hover.containsMouse ? "#2a2833" : "transparent"
                         Rectangle {
                             height: 1
@@ -586,8 +631,21 @@ ApplicationWindow {
                                 selected = modelData.id;
                             }
                         }
+                        B {
+                            visible: modelData.branch
+                            x: 14 + inset
+                            anchors.verticalCenter: parent.verticalCenter
+                            label: folded.includes(modelData.id) ? "▶" : "▼"
+                            width: 40
+                            height: 40
+                            bg: "#38314e"
+                            ink: lilac
+                            tip: "Toggle subdecks"
+                            onClicked: folded = folded.includes(modelData.id) ? folded.filter(i => i !== modelData.id) : folded.concat([modelData.id])
+                        }
                         Rectangle {
-                            x: 19
+                            visible: !modelData.branch
+                            x: 14 + inset
                             width: 40
                             height: 40
                             radius: 14
@@ -607,10 +665,10 @@ ApplicationWindow {
                             }
                         }
                         T {
-                            x: 73
+                            x: 68 + inset
                             anchors.verticalCenter: parent.verticalCenter
                             text: modelData.name
-                            width: parent.width - 130 - deckTable.cell * 3
+                            width: parent.width - 124 - deckTable.cell * 3 - inset
                             elide: Text.ElideRight
                             weight: 625
                             font.pixelSize: 16
@@ -656,18 +714,43 @@ ApplicationWindow {
                     placeholderText: "Search notes or tags"
                     Layout.fillWidth: true
                 }
+                Pick {
+                    id: tagBox
+                    model: tagPaths
+                    currentIndex: Math.max(0, tagPaths.indexOf(tagFilter))
+                    Layout.preferredWidth: Math.min(body.width * .3, 166)
+                    onActivated: tagFilter = currentIndex > 0 ? currentText : ""
+                }
                 B {
                     label: selected ? deckName(selected).slice(0, 13) + "  ×" : "Add note"
                     bg: panel
                     onClicked: selected ? selected = 0 : edit({}, 0)
                 }
             }
+            RowLayout {
+                visible: !!tagFilter || !!selected || !!search.text
+                T {
+                    Layout.fillWidth: true
+                    text: matchesList.count + " notes"
+                    color: dim
+                }
+                B {
+                    property int dueCount: pending(selected, true).length
+                    label: "Review " + dueCount + " due"
+                    icon: "go"
+                    ink: lilac
+                    bg: "#302a40"
+                    enabled: dueCount > 0
+                    onClicked: start(selected, true)
+                }
+            }
             ListView {
+                id: matchesList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
                 spacing: 6
-                model: db.cards.filter(c => !c.reverse && (!selected || selected === c.deck) && [c.front, c.reading, c.meaning, c.tags, c.extra, deckName(c.deck)].join(" ").toLowerCase().includes(search.text.toLowerCase()))
+                model: db.cards.filter(c => !c.reverse && matchesSearch(c))
                 ScrollBar.vertical: ScrollBar {}
                 T {
                     visible: parent.count === 0
@@ -787,7 +870,7 @@ ApplicationWindow {
             visible: page === 3
             anchors.fill: parent
             anchors.topMargin: 100
-            spacing: 22
+            spacing: w.height < 635 ? 7 : 18
             Heading {
                 text: "Study"
             }
@@ -821,6 +904,37 @@ ApplicationWindow {
                     })
                 }
             }
+            RowLayout {
+                T {
+                    text: "Again delay (minutes)"
+                    Layout.fillWidth: true
+                }
+                SpinBox {
+                    from: 1
+                    to: 10
+                    value: db.again || 1
+                    onValueModified: call({
+                        op: "settings",
+                        again: value
+                    })
+                }
+            }
+            RowLayout {
+                T {
+                    text: "Maximum interval (days)"
+                    Layout.fillWidth: true
+                }
+                SpinBox {
+                    from: 1
+                    to: 36500
+                    editable: true
+                    value: db.maximum || 36500
+                    onValueModified: call({
+                        op: "settings",
+                        maximum: value
+                    })
+                }
+            }
             Heading {
                 text: "Collection"
             }
@@ -833,7 +947,7 @@ ApplicationWindow {
                     notice("Backup saved")
             }
             T {
-                text: "Kioku  0.1.0 alpha    ·    " + (db.demo ? "Demo collection" : "Local collection")
+                text: "Kioku  0.1.0 alpha 2    ·    " + (db.demo ? "Demo collection" : "Local collection")
                 color: dim
             }
             Item {
@@ -902,43 +1016,47 @@ ApplicationWindow {
                     contentHeight: Math.max(height, answer.height)
                     Column {
                         id: answer
+                        opacity: 1
+                        NumberAnimation {
+                            id: appear
+                            target: answer
+                            property: "opacity"
+                            from: .35
+                            to: 1
+                            duration: 145
+                        }
                         width: parent.width
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
-                        Line {
-                            visible: revealed && card.reading !== ""
-                            text: card.reading || ""
-                            color: lilac
-                            font.pixelSize: 22
-                            font.family: "Noto Sans CJK JP"
-                        }
-                        Line {
-                            text: card.reverse ? card.meaning : card.front || ""
-                            font.pixelSize: text.length > 12 ? 32 : 58
-                            font.family: "Noto Sans CJK JP"
-                        }
-                        Rectangle {
-                            visible: revealed
-                            width: 120
-                            height: 1
-                            color: "#504a5c"
-                            anchors.horizontalCenter: parent.horizontalCenter
-                        }
-                        Line {
-                            visible: revealed
-                            text: card.reverse ? card.front : card.meaning || ""
-                            font.pixelSize: 24
-                        }
-                        Line {
-                            visible: revealed
-                            text: card.extra || ""
-                            color: dim
-                            font.pixelSize: 17
-                        }
-                        Line {
-                            visible: revealed && !!card.pitch
-                            text: "Pitch   " + card.pitch
-                            color: lilac
+                        Repeater {
+                            model: Blocks.layout(card, revealed)
+                            Column {
+                                required property string modelData
+                                width: answer.width
+                                visible: height > 0
+                                Ruby {
+                                    width: answer.width
+                                    visible: modelData === "expression"
+                                    ink: fg
+                                    accent: lilac
+                                    size: base.length > 12 ? 30 : card.kind === "Kanji" ? 72 : 54
+                                    base: card.front || ""
+                                    reading: revealed ? card.reading || "" : ""
+                                }
+                                Rectangle {
+                                    visible: modelData === "divider"
+                                    width: 120
+                                    height: 1
+                                    color: "#504a5c"
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                }
+                                Line {
+                                    visible: ["extra", "meaning", "pitch"].includes(modelData) && !!card[modelData]
+                                    text: (modelData === "pitch" ? "Pitch  " : "") + (card[modelData] || "")
+                                    color: modelData === "meaning" ? fg : modelData === "pitch" ? lilac : dim
+                                    font.pixelSize: modelData === "meaning" ? card.reverse ? 30 : 24 : 18
+                                }
+                            }
                         }
                         B {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -1000,7 +1118,7 @@ ApplicationWindow {
         modal: true
         focus: true
         width: 380
-        height: 240
+        height: 305
         padding: 4
         background: Box {
             border.color: "#474052"
@@ -1018,6 +1136,19 @@ ApplicationWindow {
                 placeholderText: "Deck name"
                 onAccepted: saveDeck.clicked()
             }
+            Pick {
+                id: parentBox
+                Layout.fillWidth: true
+                model: [
+                    {
+                        id: 0,
+                        path: "Top level"
+                    }
+                ].concat(db.decks.filter(d => !dialog.did || !containsDeck(dialog.did, d.id)))
+                textRole: "path"
+                valueRole: "id"
+                displayText: "Parent  ·  " + currentText
+            }
             RowLayout {
                 B {
                     visible: dialog.did !== 0
@@ -1029,7 +1160,7 @@ ApplicationWindow {
                     }
                 }
                 B {
-                    visible: dialog.did !== 0 && !db.cards.some(c => c.deck === dialog.did)
+                    visible: dialog.did !== 0 && deckMap[dialog.did] && !deckMap[dialog.did].branch && !db.cards.some(c => c.deck === dialog.did)
                     label: "Delete"
                     ink: tones[1]
                     onClicked: if (call({
@@ -1051,6 +1182,7 @@ ApplicationWindow {
                         if (call({
                             op: "deck",
                             id: dialog.did,
+                            parentId: parentBox.currentValue,
                             name: deckTitle.text
                         })) {
                             dialog.close();
@@ -1061,6 +1193,15 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    function fileUrl(path) {
+        return "file://" + path.split("/").map(part => encodeURIComponent(part)).join("/");
+    }
+    FileDialog {
+        id: picker
+        title: "Import audio"
+        nameFilters: ["Audio (*.wav *.ogg *.opus *.mp3 *.m4a *.flac *.aac)"]
+        onAccepted: fields.itemAt(6).text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
     }
     Drawer {
         id: editor
@@ -1110,7 +1251,7 @@ ApplicationWindow {
                     id: deckBox
                     Layout.fillWidth: true
                     model: db.decks
-                    textRole: "name"
+                    textRole: "path"
                     valueRole: "id"
                 }
                 Pick {
@@ -1129,23 +1270,26 @@ ApplicationWindow {
                     spacing: 10
                     Rectangle {
                         width: parent.width
-                        height: 126
+                        height: Math.max(126, children[0].implicitHeight + 20)
                         radius: 18
                         color: "#302a40"
                         Column {
                             width: parent.width - 30
                             anchors.centerIn: parent
                             spacing: 4
-                            Repeater {
-                                model: [1, 0, 2]
-                                T {
-                                    width: parent.width
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                    text: fields.count === 7 ? fields.itemAt(modelData).text : ""
-                                    color: modelData === 1 ? lilac : fg
-                                    font.pixelSize: [27, 15, 16][modelData]
-                                }
+                            Ruby {
+                                width: parent.width
+                                ink: fg
+                                accent: lilac
+                                size: base.length > 12 ? 17 : 27
+                                base: fields.count === 7 ? fields.itemAt(0).text : ""
+                                reading: fields.count === 7 ? fields.itemAt(1).text : ""
+                            }
+                            T {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: fields.count === 7 ? fields.itemAt(2).text : ""
                             }
                         }
                     }
@@ -1156,6 +1300,15 @@ ApplicationWindow {
                             required property int index
                             width: form.width
                             leftPadding: 108
+                            rightPadding: index === 6 ? 88 : 10
+                            B {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: index === 6
+                                label: "Choose"
+                                ink: lilac
+                                onClicked: picker.open()
+                            }
                             property string caption: ["Prompt *", "Reading", "Meaning *", "Example", "Tags", "Pitch", "Audio"][index]
                             T {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1165,6 +1318,31 @@ ApplicationWindow {
                                 font.pixelSize: 13
                             }
                             placeholderText: ["日本語", "にほんご", "Japanese language", "Sentence or explanation", "genki/01", "Accent number", "Absolute file path"][index]
+                        }
+                    }
+                    T {
+                        width: form.width
+                        wrapMode: Text.Wrap
+                        color: dim
+                        font.pixelSize: 13
+                        text: "Furigana · Use | between characters. For 食べる enter た||."
+                    }
+                    Row {
+                        spacing: 12
+                        B {
+                            label: "Audio library"
+                            bg: "#34303e"
+                            ink: lilac
+                            onClicked: {
+                                picker.currentFolder = fileUrl(db.dataRoot + "/media");
+                                picker.open();
+                            }
+                        }
+                        B {
+                            label: "Clear audio"
+                            visible: fields.count === 7 && !!fields.itemAt(6).text
+                            ink: dim
+                            onClicked: fields.itemAt(6).clear()
                         }
                     }
                     CheckBox {
@@ -1299,16 +1477,34 @@ ApplicationWindow {
             width = 640;
             height = 660;
         }
+        if (initialPage === "settings")
+            page = 3;
+        if (initialPage === "tags") {
+            page = 1;
+            tagFilter = "genki/02";
+        }
         if (initialPage === "stats")
             page = 2;
         if (initialPage === "browse")
             page = 1;
         if (initialPage === "smoke")
             Qt.callLater(function () {
+                if (pending(5).length !== 20)
+                    throw Error("nested deck count");
+                tagFilter = "genki";
+                if (pending(5, true).length !== 20)
+                    throw Error("parent tag");
+                tagFilter = "genki/02";
+                if (pending(5, true).length !== 10)
+                    throw Error("lesson filter");
+                tagFilter = "";
                 deckDialog(0);
+                parentBox.currentIndex = parentBox.model.findIndex(d => d.id === 5);
                 deckTitle.text = "Test deck";
                 saveDeck.clicked();
                 let d = db.decks.find(d => d.name === "Test deck");
+                if (d.parentId !== 5)
+                    throw Error("parent selection");
                 edit({}, d.id);
                 fields.itemAt(0).text = "雪";
                 fields.itemAt(2).text = "Snow";

@@ -9,3 +9,5 @@
 ## Снимки работающей альфы
 
 [Главный экран](screenshots/home.png) · [Узкое окно](screenshots/small.png) · [Редактор](screenshots/editor.png) · [Повторение](screenshots/review.png) · [Поиск](screenshots/browse.png) · [Статистика](screenshots/stats.png)
+
+В alpha.2 [фильтр урока](screenshots/tags.png) запускает повторение текущей выборки. [Настройки](screenshots/settings.png) управляют расписанием. Композиции блоков определены в qml/Blocks.js. qml/Ruby.qml используется для предпросмотра и занятий. Визуальный редактор шаблонов остаётся в бэклоге.

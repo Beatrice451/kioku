@@ -1,6 +1,12 @@
 use super::*;
 use fsrs::{FSRS, ItemState, MemoryState};
-fn options(db: &Connection, id: i64, now: i64, retention: f32) -> Result<[(ItemState, i64); 4]> {
+fn options(
+    db: &Connection,
+    id: i64,
+    now: i64,
+    retention: f32,
+    q: &Value,
+) -> Result<[(ItemState, i64); 4]> {
     let (last, s, d, fast): (Option<i64>, Option<f32>, Option<f32>, Option<f32>) = db.query_row(
         "SELECT last,stability,difficulty,fast FROM cards WHERE id=?",
         [id],
@@ -16,9 +22,12 @@ fn options(db: &Connection, id: i64, now: i64, retention: f32) -> Result<[(ItemS
     let mut floor = 0;
     let mut out = [v.again, v.hard, v.good, v.easy].map(|x| {
         floor = (x.interval.round() as i64).max(1).max(floor);
-        (x, 86400 * floor)
+        (
+            x,
+            86400 * floor.min(q["maximum"].as_i64().unwrap_or(36500).clamp(1, 36500)),
+        )
     });
-    out[0].1 = 60;
+    out[0].1 = 60 * q["again"].as_i64().unwrap_or(1).clamp(1, 10);
     if last.is_none() {
         out[1].1 = 600;
     }
@@ -64,11 +73,7 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         "deck" => {
             let name = field(q, "name");
             ensure!(!name.is_empty(), "Enter a deck name");
-            if id > 0 {
-                db.execute("UPDATE decks SET name=? WHERE id=?", params![name, id])?;
-            } else {
-                db.execute("INSERT INTO decks(name) VALUES(?)", [name])?;
-            }
+            decks::set(db, id, name, q["parentId"].as_i64().unwrap_or(0))?;
         }
         "removeDeck" => {
             db.execute("DELETE FROM decks WHERE id=?", [id])?;
@@ -104,13 +109,13 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         }
         "preview" => {
             return Ok(
-                json!({"times":options(db,id,now,ret)?.map(|(_,t)|if t<86400{format!("{}m",t/60)}else{format!("{}d",t/86400)})}),
+                json!({"times":options(db,id,now,ret,q)?.map(|(_,t)|if t<86400{format!("{}m",t/60)}else{format!("{}d",t/86400)})}),
             );
         }
         "rate" => {
             let rating = q["rating"].as_u64().unwrap_or(0);
             ensure!((1..=4).contains(&rating), "Invalid rating");
-            let (x, t) = options(db, id, now, ret)?[rating as usize - 1].clone();
+            let (x, t) = options(db, id, now, ret, q)?[rating as usize - 1].clone();
             ensure!(db.execute("INSERT INTO reviews(card,at,rating,due,last,stability,difficulty,fast) SELECT id,?,?,due,last,stability,difficulty,fast FROM cards WHERE id=? AND revision=? AND due<=?",params![now,rating,id,q["revision"].as_i64(),now])?==1,"Card is no longer due");
             db.execute("UPDATE cards SET due=?,last=?,stability=?,difficulty=?,fast=?,revision=revision+1 WHERE id=?",params![now+t,now,x.memory.stability,x.memory.difficulty,x.memory.stability_fast,id])?;
         }
@@ -156,12 +161,7 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
             }
         }
     }
-    let decks = db
-        .prepare("SELECT id,name FROM decks ORDER BY name COLLATE NOCASE")?
-        .query_map([], |r| {
-            Ok(json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?}))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let decks = decks::list(db)?;
     let mut cards = vec![];
     let mut notes=db.prepare("SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind FROM cards c JOIN notes n ON n.id=c.note ORDER BY c.last IS NULL,c.due,c.id")?;
     let mut rows = notes.query([])?;
@@ -196,6 +196,7 @@ mod tests {
     fn setup() -> Result<Connection> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
+        db.execute_batch(decks::V2)?;
         execute(&db, &json!({"op":"deck","name":"Genki"}), 100, 0.9, 10)?;
         execute(
             &db,
@@ -262,4 +263,26 @@ mod tests {
         }
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn custom_steps_and_cap() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(include_str!("schema.sql"))?;
+    db.execute_batch(decks::V2)?;
+    db.execute_batch("INSERT INTO decks(name) VALUES('Genki')")?;
+    save(&db, &json!({"front":"猫","meaning":"Cat","deck":1}))?;
+    let q = json!({"op":"preview","id":1,"again":4,"maximum":1});
+    let v = execute(&db, &q, 100, 0.9, 20)?;
+    assert_eq!(v["times"], json!(["4m", "10m", "1d", "1d"]));
+    let v = execute(
+        &db,
+        &json!({"op":"rate","id":1,"rating":4,"maximum":1,"revision":0}),
+        100,
+        0.9,
+        20,
+    )?;
+    assert_eq!(v["cards"][0]["due"], 86500);
+    Ok(())
 }

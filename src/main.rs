@@ -1,4 +1,6 @@
+mod decks;
 mod ipc;
+mod media;
 mod theme;
 static DEMO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 mod bridge;
@@ -19,10 +21,12 @@ fn root(key: &str, default: &str) -> PathBuf {
         .join("kioku")
 }
 fn run(q: &Value) -> Result<Value> {
+    ensure!(q.is_object(), "Expected a request object");
     let data = root("XDG_DATA_HOME", ".local/share");
     let config = root("XDG_CONFIG_HOME", ".config");
     fs::create_dir_all(data.join("backups"))?;
     fs::create_dir_all(&config)?;
+    fs::create_dir_all(data.join("media"))?;
     let path = config.join("config.toml");
     let mut cfg: toml::Table = if path.exists() {
         fs::read_to_string(&path)?.parse()?
@@ -34,10 +38,14 @@ fn run(q: &Value) -> Result<Value> {
     let demo = env::args().any(|a| a == "--demo");
     let now = chrono::Local::now();
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(version <= 1, "Newer collection format");
+    ensure!(version <= 2, "Newer collection format");
+    if version == 1 {
+        decks::migrate(&mut db, &data.join("backups"))?;
+    }
     if version == 0 {
         let tx = db.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
+        tx.execute_batch(decks::V2)?;
         if demo {
             demo::populate(&tx, now.timestamp())?;
         }
@@ -58,7 +66,7 @@ fn run(q: &Value) -> Result<Value> {
         }
     }
     if q["op"] == "settings" {
-        for key in ["limit", "retention"] {
+        for key in ["limit", "retention", "again", "maximum"] {
             if let Some(n) = q[key].as_i64() {
                 cfg.insert(key.into(), n.into());
             }
@@ -73,18 +81,33 @@ fn run(q: &Value) -> Result<Value> {
     let num = |k: &str, v| cfg.get(k).and_then(|x| x.as_integer()).unwrap_or(v);
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let list = json!({"op":"list"});
+    let again = num("again", 1).clamp(1, 10);
+    let maximum = num("maximum", 36500).clamp(1, 36500);
+    let mut input = q.clone();
+    input["again"] = json!(again);
+    input["maximum"] = json!(maximum);
+    let audio = media::attach(&mut input, &data)?;
     let mut out = core::execute(
         &tx,
         if q["op"] == "settings" || q["op"] == "backup" {
             &list
         } else {
-            q
+            &input
         },
         now.timestamp(),
         num("retention", 90).clamp(70, 99) as f32 / 100.,
         num("limit", 20).clamp(0, 999),
     )?;
-    tx.commit()?;
+    let saved = audio.map(|p| p.keep()).transpose()?;
+    if let Err(e) = tx.commit() {
+        if let Some(file) = saved {
+            let _ = fs::remove_file(file);
+        }
+        return Err(e.into());
+    }
+    out["dataRoot"] = json!(data);
+    out["again"] = json!(again);
+    out["maximum"] = json!(maximum);
     out["expanded"] = json!(
         cfg.get("expanded")
             .and_then(|x| x.as_bool())

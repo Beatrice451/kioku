@@ -5,7 +5,31 @@ work=$(mktemp -d)
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -rf -- "$work"' EXIT
 export XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_RUNTIME_DIR="$work"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-"$bin" deck Genki
+# Exercise an upgrade from the frozen alpha.1 schema, including review history.
+python3 - "$work" <<'PYTEST'
+import pathlib,sqlite3,sys
+p=pathlib.Path(sys.argv[1])/'data/kioku'
+p.mkdir(parents=True)
+with sqlite3.connect(p/'collection.db') as db:
+    db.executescript(pathlib.Path('src/schema.sql').read_text())
+    db.executescript("""
+    INSERT INTO decks(name) VALUES('Genki');
+    INSERT INTO notes(deck,front,meaning,tags,kind,reading,extra) VALUES(1,'日','Day','genki/01','Kanji','ひ','');
+    INSERT INTO cards(note,last,due,stability,difficulty,fast) VALUES(1,100,86500,2,3,2);
+    INSERT INTO reviews(card,at,rating,due) VALUES(1,100,3,0);
+    """)
+PYTEST
+"$bin" decks
+python3 - "$work" <<'PYTEST'
+import pathlib,sqlite3,sys
+p=pathlib.Path(sys.argv[1])/'data/kioku'
+for version,file in [(1,'backups/before-v2.db'),(2,'collection.db')]:
+    with sqlite3.connect(p/file) as db:
+        assert db.execute('pragma user_version').fetchone()==(version,)
+        assert db.execute('select due,stability from cards').fetchone()==(86500,2)
+        assert db.execute('select at,rating from reviews').fetchone()==(100,3)
+        assert db.execute('pragma foreign_key_check').fetchall()==[]
+PYTEST
 "$bin" --daemon &
 pid=$!
 for i in {1..100}; do [[ -S "$work/kioku.sock" ]] && break; sleep 0.03; done
@@ -16,15 +40,15 @@ printf 'front\tmeaning\n山\tMountain\n' >"$work/b.tsv"
 "$bin" import 1 "$work/b.tsv"
 printf 'front,meaning\n雪,Snow\n月,\n' >"$work/error.csv"
 if "$bin" import 1 "$work/error.csv"; then exit 1; fi
-"$bin" stats | grep -q '"cards":2'
+"$bin" stats | grep -q '"cards":3'
 "$bin" backup
 python3 - "$work" <<'PY'
 import sqlite3,sys,pathlib
 p=pathlib.Path(sys.argv[1])/'data/kioku/backups'
-assert any(sqlite3.connect(f).execute('select count(*) from notes').fetchone()[0]==2 for f in p.glob('*.db'))
+assert any(sqlite3.connect(f).execute('select count(*) from notes').fetchone()[0]==3 for f in p.glob('*.db'))
 PY
 kill "$pid"; wait "$pid" || true; unset pid
-"$bin" stats | grep -q '"cards":2'
+"$bin" stats | grep -q '"cards":3'
 KIOKU_PAGE=smoke KIOKU_SCREENSHOT="$work/ui.png" "$bin" --demo 2>"$work/log"
 grep KIOKU_SMOKE_OK "$work/log"
-"$bin" stats | grep -q '"cards":2'
+"$bin" stats | grep -q '"cards":3'
