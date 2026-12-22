@@ -2,6 +2,7 @@ mod backup;
 mod decks;
 mod ipc;
 mod media;
+mod query;
 mod theme;
 static DEMO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 mod bridge;
@@ -89,16 +90,19 @@ fn run(q: &Value) -> Result<Value> {
     }
     let num = |k: &str, v| cfg.get(k).and_then(|x| x.as_integer()).unwrap_or(v);
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let list = json!({"op":"list"});
+
     let again = num("again", 1).clamp(1, 10);
     let maximum = num("maximum", 36500).clamp(1, 36500);
     let mut input = q.clone();
+    if q["op"] == "settings" {
+        input["op"] = json!("list");
+    }
     input["again"] = json!(again);
     input["maximum"] = json!(maximum);
     let audio = media::attach(&mut input, &data)?;
     let mut out = core::execute(
         &tx,
-        if q["op"] == "settings" { &list } else { &input },
+        &input,
         now.timestamp(),
         num("retention", 90).clamp(70, 99) as f32 / 100.,
         num("limit", 20).clamp(0, 999),
@@ -142,7 +146,7 @@ fn main() -> Result<()> {
         .skip(1)
         .filter(|s| s != "--demo")
         .collect::<Vec<_>>();
-    let q = match a.first().map(String::as_str) {
+    let mut q = match a.first().map(String::as_str) {
         None => {
             let code = bridge::run();
             drop(temp);
@@ -162,12 +166,12 @@ fn main() -> Result<()> {
             "kioku [--demo] [decks | stats | deck NAME | import ID FILE | backup | audit | restore FILE --confirm]"
         ),
     };
+    q["view"] = json!("summary");
     let v = ipc::request(&q)?;
     println!(
         "{}",
         match a[0].as_str() {
-            "stats" =>
-                json!({"days":v["days"],"ratings":v["ratings"],"cards":v["cards"].as_array().unwrap().len()}),
+            "stats" => json!({"days":v["days"],"ratings":v["ratings"],"cards":v["total"]}),
             "backup" | "audit" | "restore" => v,
             _ => v["decks"].clone(),
         }

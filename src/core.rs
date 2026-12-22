@@ -78,8 +78,14 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         "removeDeck" => {
             db.execute("DELETE FROM decks WHERE id=?", [id])?;
         }
-        "save" => save(db, q)?,
+        "save" => {
+            if let Some(note) = q["note"].as_i64().filter(|n| *n > 0) {
+                query::check_edit(db, note, q)?;
+            }
+            save(db, q)?;
+        }
         "delete" => {
+            query::check_edit(db, id, q)?;
             db.execute("DELETE FROM notes WHERE id=?", [id])?;
         }
         "import" => {
@@ -161,33 +167,9 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
             }
         }
     }
-    let decks = decks::list(db)?;
-    let mut cards = vec![];
-    let mut notes=db.prepare("SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind FROM cards c JOIN notes n ON n.id=c.note ORDER BY c.last IS NULL,c.due,c.id")?;
-    let mut rows = notes.query([])?;
-    while let Some(r) = rows.next()? {
-        let num = |i: usize| r.get::<_, i64>(i);
-        let due = num(4)?;
-        let last: Option<i64> = r.get(5)?;
-        let state = match last {
-            None => 0,
-            Some(t) if due - t < 86400 => 1,
-            _ => 2,
-        };
-        let mut c = json!({"id":num(0)?,"note":num(1)?,"deck":num(2)?,"reverse":num(3)?,"revision":num(6)?,"state":state,"ready":due<=now,"due":due});
-        for (i, key) in [
-            "front", "reading", "meaning", "extra", "tags", "audio", "pitch", "kind",
-        ]
-        .iter()
-        .enumerate()
-        {
-            c[key] = json!(r.get::<_, String>(i + 7)?);
-        }
-        cards.push(c);
-    }
-    Ok(
-        json!({"focus":focus,"decks":decks,"cards":cards,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":(limit-new_today).max(0),"limit":limit,"retention":(ret*100.).round() as i32}),
-    )
+    let mut out = json!({"focus":focus,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":(limit-new_today).max(0),"limit":limit,"retention":(ret*100.).round() as i32});
+    query::fill(db, q, &mut out, now)?;
+    Ok(out)
 }
 
 #[cfg(test)]

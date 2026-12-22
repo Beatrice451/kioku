@@ -46,7 +46,7 @@ ApplicationWindow {
     property int page: 0
     property bool zen: false
     property bool wide: width >= 900
-    property bool expanded: db.expanded && wide
+    property bool expanded: !!db.expanded && wide
     property bool narrowMenu: false
     property int selected: 0
     property var queue: []
@@ -56,15 +56,83 @@ ApplicationWindow {
     property int done: 0
     property bool modal: editor.opened || dialog.opened
     property var today: db.days[90]
-    property var due: db.cards.filter(c => c.ready)
+    property int requestId: 0
+    property int offset: 0
+    property bool loading: false
+    property bool initialized: false
+    property bool filtered: false
+    property string tagFilter: ""
+    readonly property var tagPaths: ["All tags"].concat(db.tags || [])
+    readonly property int remaining: db.remaining || 0
+    function payload(q) {
+        q.view = page === 1 ? "browse" : page === 4 ? "review" : "summary";
+        q.selected = selected;
+        q.offset = offset;
+        if (page === 1 || filtered) {
+            q.tag = tagFilter;
+            q.search = search.text;
+        }
+        return JSON.stringify(q);
+    }
+    function refresh() {
+        debounce.stop();
+        loading = true;
+        backend.submit(++requestId, payload({
+            op: "list"
+        }));
+    }
+    function filterChanged() {
+        if (page !== 1)
+            return;
+        offset = 0;
+        requestId++;
+        loading = true;
+        debounce.restart();
+    }
+    onTagFilterChanged: filterChanged()
+    onSelectedChanged: filterChanged()
+    Timer {
+        id: debounce
+        interval: 165
+        onTriggered: refresh()
+    }
+    Connections {
+        target: backend
+        function onCompleted(token, output) {
+            if (token !== requestId)
+                return;
+            loading = false;
+            if (!applyResult(JSON.parse(output)))
+                return;
+            if (page === 4)
+                nextCard();
+            if (page === 1)
+                matchesList.positionViewAtBeginning();
+            if (!initialized) {
+                initialized = true;
+                demoView();
+            }
+        }
+    }
+    function pending(id) {
+        let row = id ? deckMap[id] : db;
+        let counts = row && row.counts ? row.counts : [0, 0, 0];
+        return counts[1] + counts[2] + Math.min(counts[0], db.left);
+    }
     property var labels: ["Home", "Browse", "Statistics", "Settings", "Review"]
     function call(q) {
-        let r = JSON.parse(backend.request(JSON.stringify(q)));
+        requestId++;
+        loading = false;
+        debounce.stop();
+        return applyResult(JSON.parse(backend.request(payload(q))));
+    }
+    function applyResult(r) {
         if (r.error) {
             notice(r.error);
             return false;
         }
-        if (r.saved) return true;
+        if (r.saved)
+            return true;
         if (r.times)
             times = r.times;
         else
@@ -91,67 +159,44 @@ ApplicationWindow {
     function containsDeck(id, child) {
         return !id || child === id || (deckMap[child] && deckMap[child].ancestors.includes(id));
     }
-    function tagsOf(c) {
-        return c.tags.split(/\s+/).filter(Boolean);
-    }
-    readonly property var tagPaths: {
-        let all = [];
-        for (let c of db.cards)
-            if (!c.reverse)
-                for (let tag of tagsOf(c)) {
-                    let part = "";
-                    for (let segment of tag.split("/").filter(Boolean)) {
-                        part = part ? part + "/" + segment : segment;
-                        if (!all.includes(part))
-                            all.push(part);
-                    }
-                }
-        return ["All tags"].concat(all.sort());
-    }
-    property string tagFilter: ""
-    function matchesTag(c) {
-        return !tagFilter || tagsOf(c).some(t => t === tagFilter || t.startsWith(tagFilter + "/"));
-    }
-    function matchesSearch(c) {
-        return matchesTag(c) && containsDeck(selected, c.deck) && [c.front, c.reading.replace(/\|/g, ""), c.meaning, c.tags, c.extra, deckName(c.deck)].join(" ").toLowerCase().includes(search.text.toLowerCase());
-    }
-    property bool filtered: false
-    function pending(id, filter = false) {
-        let n = db.left;
-        return due.filter(c => containsDeck(id, c.deck) && (!filter || matchesSearch(c)) && (c.state !== 0 || n-- > 0));
-    }
     function navigate(i) {
         audio.stop();
         page = i;
         zen = false;
         narrowMenu = false;
         selected = 0;
+        filtered = false;
+        offset = 0;
         tagFilter = "";
         search.clear();
-        call({
-            op: "list"
-        });
+        refresh();
     }
     function start(id, bySearch = false) {
         filtered = bySearch;
-        call({
-            op: "list"
-        });
-        selected = id;
         page = 4;
+        selected = id;
         done = 0;
-        nextCard();
+        revealed = false;
+        queue = [];
+        if (db.demo && initialPage === "smoke") {
+            call({
+                op: "list"
+            });
+            nextCard();
+        } else
+            refresh();
     }
     function nextCard() {
         audio.stop();
         revealed = false;
-        let list = pending(selected, filtered);
-        let p = list.findIndex(c => c.id === db.focus);
-        if (p > 0)
-            list.unshift(list.splice(p, 1)[0]);
-        queue = list;
+        queue = db.cards;
         appear.restart();
+        if (db.demo && initialPage === "review" && !reviewShot) {
+            reviewShot = true;
+            flip();
+        }
     }
+    property bool reviewShot: false
     function flip() {
         if (!revealed && queue.length && call({
             op: "preview",
@@ -195,6 +240,7 @@ ApplicationWindow {
             return;
         }
         editor.note = c.note || 0;
+        editor.stamp = c.stamp || "";
         deckBox.currentIndex = Math.max(0, db.decks.findIndex(d => d.id === (c.deck || id)));
         typeBox.currentIndex = Math.max(0, typeBox.find(c.kind || "Vocabulary"));
         for (let i = 0; i < fields.count; i++)
@@ -215,11 +261,8 @@ ApplicationWindow {
         running: true
         repeat: true
         onTriggered: if (!modal && (page !== 4 || !queue.length)) {
-            call({
-                op: "list"
-            });
-            if (page === 4)
-                nextCard();
+            if (!loading)
+                refresh();
         }
     }
     MediaPlayer {
@@ -468,7 +511,7 @@ ApplicationWindow {
                             weight: 625
                         }
                         T {
-                            text: pending(0).length + (pending(0).length === 1 ? " card" : " cards")
+                            text: pending(0) + (pending(0) === 1 ? " card" : " cards")
                             font.pixelSize: w.height < 650 ? 32 : 42
                             weight: 755
                         }
@@ -482,12 +525,12 @@ ApplicationWindow {
                             height: w.height < 650 ? 0 : 10
                         }
                         B {
-                            label: db.cards.length ? (pending(0).length ? "Start review" : "All caught up") : "Add a note"
+                            label: db.total ? (pending(0) ? "Start review" : "All caught up") : "Add a note"
                             icon: "go"
                             bg: lilac
                             ink: "#271f3e"
-                            enabled: !db.cards.length || pending(0).length > 0
-                            onClicked: db.cards.length ? start(0) : edit({}, 0)
+                            enabled: !db.total || pending(0) > 0
+                            onClicked: db.total ? start(0) : edit({}, 0)
                         }
                     }
                 }
@@ -609,7 +652,7 @@ ApplicationWindow {
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
-                        property var list: due.filter(c => containsDeck(modelData.id, c.deck))
+                        property var list: modelData.counts
                         property int inset: Math.min(modelData.ancestors.length * 24, Math.max(0, width - 216 - deckTable.cell * 3))
                         width: ListView.view.width
                         height: Math.min(76, Math.max(52, ListView.view.height / Math.min(5, Math.max(4, ListView.view.count))))
@@ -625,7 +668,7 @@ ApplicationWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: if (pending(modelData.id).length)
+                            onClicked: if (pending(modelData.id))
                                 start(modelData.id)
                             else {
                                 navigate(1);
@@ -682,7 +725,7 @@ ApplicationWindow {
                                 model: 3
                                 T {
                                     required property int index
-                                    text: list.filter(c => c.state === index).length
+                                    text: list[index]
                                     horizontalAlignment: Text.AlignHCenter
                                     width: deckTable.cell
                                     weight: 730
@@ -712,6 +755,7 @@ ApplicationWindow {
             RowLayout {
                 Field {
                     id: search
+                    onTextChanged: filterChanged()
                     placeholderText: "Search notes or tags"
                     Layout.fillWidth: true
                 }
@@ -729,19 +773,43 @@ ApplicationWindow {
                 }
             }
             RowLayout {
-                visible: !!tagFilter || !!selected || !!search.text
+                visible: true
                 T {
                     Layout.fillWidth: true
-                    text: matchesList.count + " notes"
+                    text: loading ? "Searching…" : (db.matches || 0) + " notes"
                     color: dim
                 }
+                Row {
+                    visible: db.matches > db.pageSize
+                    B {
+                        icon: "back"
+                        enabled: !loading && db.offset > 0
+                        onClicked: {
+                            offset = db.offset - db.pageSize;
+                            refresh();
+                        }
+                    }
+                    T {
+                        height: 42
+                        text: visible && db.pageSize ? (1 + db.offset / db.pageSize) + " / " + Math.ceil(db.matches / db.pageSize) : ""
+                        color: dim
+                    }
+                    B {
+                        icon: "go"
+                        enabled: !loading && db.offset + db.pageSize < db.matches
+                        onClicked: {
+                            offset = db.offset + db.pageSize;
+                            refresh();
+                        }
+                    }
+                }
                 B {
-                    property int dueCount: pending(selected, true).length
+                    property int dueCount: remaining
                     label: "Review " + dueCount + " due"
                     icon: "go"
                     ink: lilac
                     bg: "#302a40"
-                    enabled: dueCount > 0
+                    enabled: !loading && dueCount > 0
                     onClicked: start(selected, true)
                 }
             }
@@ -751,10 +819,11 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 clip: true
                 spacing: 6
-                model: db.cards.filter(c => !c.reverse && matchesSearch(c))
+                model: page === 1 ? db.cards : []
+                enabled: !loading
                 ScrollBar.vertical: ScrollBar {}
                 T {
-                    visible: parent.count === 0
+                    visible: !loading && parent.count === 0
                     anchors.centerIn: parent
                     text: "No matching notes"
                     color: dim
@@ -983,7 +1052,7 @@ ApplicationWindow {
                 }
             }
             Column {
-                visible: !queue.length
+                visible: !loading && !queue.length
                 anchors.centerIn: parent
                 spacing: 20
                 Heading {
@@ -1003,7 +1072,7 @@ ApplicationWindow {
                 color: zen ? "transparent" : panel
                 T {
                     visible: !zen
-                    text: deckName(card.deck) + "    ·    " + queue.length + " remaining"
+                    text: deckName(card.deck) + "    ·    " + remaining + " remaining"
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 24
                     color: dim
@@ -1161,7 +1230,7 @@ ApplicationWindow {
                     }
                 }
                 B {
-                    visible: dialog.did !== 0 && deckMap[dialog.did] && !deckMap[dialog.did].branch && !db.cards.some(c => c.deck === dialog.did)
+                    visible: dialog.did !== 0 && deckMap[dialog.did] && !deckMap[dialog.did].branch && !deckMap[dialog.did].total
                     label: "Delete"
                     ink: tones[1]
                     onClicked: if (call({
@@ -1212,6 +1281,7 @@ ApplicationWindow {
         padding: 24
         dragMargin: 0
         property int note: 0
+        property string stamp: ""
         property var keys: ["front", "reading", "meaning", "extra", "tags", "pitch", "audio"]
         background: Rectangle {
             color: panel
@@ -1222,6 +1292,7 @@ ApplicationWindow {
                 op: "save",
                 deck: deckBox.currentValue,
                 note: note,
+                stamp: stamp,
                 kind: typeBox.currentText,
                 both: both.checked
             };
@@ -1365,7 +1436,8 @@ ApplicationWindow {
                             label = "Confirm deletion";
                         else if (call({
                             op: "delete",
-                            id: editor.note
+                            id: editor.note,
+                            stamp: editor.stamp
                         }))
                             editor.close();
                     }
@@ -1462,18 +1534,21 @@ ApplicationWindow {
             }
         }
     }
-    Component.onCompleted: {
-        call({
-            op: "list"
-        });
+    Component.onCompleted: refresh()
+    function demoView() {
         if (!db.demo)
             return;
         if (initialPage === "review") {
             start(1);
-            flip();
         }
-        if (initialPage === "editor")
-            edit(db.cards[0], 1);
+        if (initialPage === "editor") {
+            let first = JSON.parse(backend.request(JSON.stringify({
+                op: "list",
+                view: "review",
+                selected: 1
+            })));
+            edit(first.cards[0], 1);
+        }
         if (initialPage === "small") {
             width = 640;
             height = 660;
@@ -1487,16 +1562,26 @@ ApplicationWindow {
         if (initialPage === "stats")
             page = 2;
         if (initialPage === "browse")
-            page = 1;
+            navigate(1);
         if (initialPage === "smoke")
             Qt.callLater(function () {
-                if (pending(5).length !== 20)
+                if (pending(5) !== 20)
                     throw Error("nested deck count");
                 tagFilter = "genki";
-                if (pending(5, true).length !== 20)
+                if (JSON.parse(backend.request(JSON.stringify({
+                    op: "list",
+                    view: "browse",
+                    selected: 5,
+                    tag: tagFilter
+                }))).remaining !== 20)
                     throw Error("parent tag");
                 tagFilter = "genki/02";
-                if (pending(5, true).length !== 10)
+                if (JSON.parse(backend.request(JSON.stringify({
+                    op: "list",
+                    view: "browse",
+                    selected: 5,
+                    tag: tagFilter
+                }))).remaining !== 10)
                     throw Error("lesson filter");
                 tagFilter = "";
                 deckDialog(0);
