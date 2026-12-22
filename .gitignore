@@ -1,0 +1,6 @@
+/target/
+/pkg/
+/src/kioku-*
+*.pkg.tar.*
+/packaging/pkg/
+/packaging/src/

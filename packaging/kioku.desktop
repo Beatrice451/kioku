@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Kioku
+Comment=Practice flashcards with spaced repetition
+Exec=kioku
+Icon=kioku
+Categories=Education;Languages;
+Terminal=false

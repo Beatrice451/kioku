@@ -1,0 +1,24 @@
+# Local build from an unpacked checkout. Run makepkg -si in packaging.
+pkgname=kioku
+pkgver=0.1.0.alpha1
+pkgrel=1
+pkgdesc='Local spaced repetition with Japanese reading support'
+arch=('x86_64' 'aarch64')
+depends=('qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'noto-fonts-cjk')
+makedepends=('cargo' 'qt6-base' 'lld')
+build() {
+    cd "$startdir/.."
+    cargo build --release --locked
+}
+check() {
+    cd "$startdir/.."
+    cargo test --release --locked
+}
+package() {
+    cd "$startdir/.."
+    install -Dm755 "${CARGO_TARGET_DIR:-target}"/release/kioku "$pkgdir/usr/bin/kioku"
+    install -Dm644 packaging/kioku.desktop "$pkgdir/usr/share/applications/kioku.desktop"
+    install -Dm644 packaging/kioku.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/kioku.svg"
+    install -Dm644 packaging/kioku.service "$pkgdir/usr/lib/systemd/user/kioku.service"
+    install -Dm644 fonts/OFL.txt "$pkgdir/usr/share/licenses/kioku/OFL.txt"
+}
