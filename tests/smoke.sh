@@ -34,6 +34,7 @@ PYTEST
 pid=$!
 for i in {1..100}; do [[ -S "$work/kioku.sock" ]] && break; sleep 0.03; done
 test -S "$work/kioku.sock"
+XDG_DATA_HOME="$work/isolated" KIOKU_NO_DAEMON=1 "$bin" stats | grep -q '"cards":0'
 printf 'front,reading,meaning\n花,はな,Flower\n' >"$work/a.csv"
 printf 'front\tmeaning\n山\tMountain\n' >"$work/b.tsv"
 "$bin" import 1 "$work/a.csv"
@@ -64,3 +65,5 @@ KIOKU_PAGE=wizard timeout 15 "$bin" --demo 2>"$work/import.log" || { tail -10 "$
 grep KIOKU_IMPORT_OK "$work/import.log"
 KIOKU_PAGE=keyboard timeout 15 "$bin" --demo 2>"$work/keys.log" || { tail -12 "$work/keys.log"; exit 1; }
 grep KIOKU_KEYS_OK "$work/keys.log"
+printf '%s\n' '{"colours":{"surface":"111111","primary":"ddeeff"}}' >"$work/palette.json"
+KIOKU_SCHEME="$work/palette.json" "$bin" --demo palette | grep -q '"primary":"#ddeeff"'

@@ -4,9 +4,9 @@
 
 Главная использует Manrope и Noto Sans CJK JP. Пейзаж отрисован Canvas в Scene.qml. Иконки — векторные пути в Glyph.qml. Резервный фон #121116, поверхность #201f27, акцент #c7b9fc. Синий отмечает новые карточки, розовый — обучение, мятный — повторение.
 
-Экспериментальный адаптер ищет $XDG_STATE_HOME/caelestia/scheme.json либо ~/.local/state/caelestia/scheme.json. Путь можно переопределить через KIOKU_SCHEME. Поддерживаются шестизначные RGB-значения primary, surface, surfaceContainer, surfaceContainerLow, onSurface, onSurfaceVariant на верхнем уровне или внутри colours либо colors. Перечитывание происходит при запросах. Демо всегда использует резервную схему. Формат личного форка и контраст ещё не проверены.
+Экспериментальный адаптер ищет $XDG_STATE_HOME/caelestia/scheme.json либо ~/.local/state/caelestia/scheme.json. Путь можно переопределить через KIOKU_SCHEME. Поддерживаются шестизначные RGB-значения primary, surface, surfaceContainer, surfaceContainerLow, onSurface, onSurfaceVariant на верхнем уровне или внутри colours либо colors. Перечитывание происходит при запросах. Демо использует резервную схему, если явно не задан KIOKU_SCHEME. Команда `kioku palette` выводит принятые цвета. При контрасте основных подписей или акцента на поверхностях ниже 4,5 к 1 используется встроенная палитра. Формат личного форка и контраст ещё не проверены.
 
-## Снимки работающей альфы
+## Снимки приложения
 
 [Главный экран](screenshots/home.png) · [Узкое окно](screenshots/small.png) · [Редактор](screenshots/editor.png) · [Повторение](screenshots/review.png) · [Поиск](screenshots/browse.png) · [Статистика](screenshots/stats.png)
 

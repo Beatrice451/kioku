@@ -210,6 +210,10 @@ fn main() -> Result<()> {
             drop(temp);
             std::process::exit(code)
         }
+        Some("palette") if a.len() == 1 => {
+            println!("{}", theme::colours());
+            return Ok(());
+        }
         Some("--daemon") if temp.is_none() => return ipc::serve(),
         Some("import") if a.len() == 3 => {
             json!({"op":"import","id":a[1].parse::<i64>()?,"path":fs::canonicalize(&a[2])?})
@@ -221,7 +225,7 @@ fn main() -> Result<()> {
         }
         Some("stats" | "decks") => json!({"op":"list"}),
         _ => bail!(
-            "kioku [--demo] [decks | stats | deck NAME | import ID FILE | backup | audit | restore FILE --confirm]"
+            "kioku [--demo] [palette | decks | stats | deck NAME | import ID FILE | backup | audit | restore FILE --confirm]"
         ),
     };
     q["view"] = json!("summary");

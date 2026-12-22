@@ -18,6 +18,7 @@ fn socket() -> Result<PathBuf> {
 }
 pub fn request(q: &Value) -> Result<Value> {
     if !env::args().any(|s| s == "--demo")
+        && env::var("KIOKU_NO_DAEMON").as_deref() != Ok("1")
         && let Ok(path) = socket()
         && path.exists()
     {
