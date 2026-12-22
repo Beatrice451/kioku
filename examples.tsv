@@ -1,3 +1,4 @@
-front	reading	meaning	extra	tags	kind
-山	やま	Mountain	大きな山	genki/01	Vocabulary
-水	みず	Water	水をください。	genki/01	Vocabulary
+front	reading	meaning	ru	extra	example_translation	tags	kind
+山	やま	Mountain	Гора	大きな山	A big mountain	genki/01	Vocabulary
+水	みず	Water	Вода	水をください。	Water, please.	genki/01	Vocabulary
+今日の天気	2:きょう||てん|き	Today's weather	Сегодняшняя погода	今日の天気はどうですか。	How is the weather today?	genki/02	Vocabulary

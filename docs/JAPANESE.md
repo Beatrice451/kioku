@@ -1,12 +1,13 @@
 # Японский язык
 
-Для занятий по Genki начните с колод Vocabulary, Kanji и Grammar. Для уроков используйте теги genki/01 и genki/02. В examples.tsv есть две авторские заметки для проверки импорта. Текст учебника не включён.
+Для занятий по Genki начните с колод Vocabulary, Kanji и Grammar. Для уроков используйте теги genki/01 и genki/02. В examples.tsv есть три авторские заметки для проверки импорта. Текст учебника не включён.
 
 | Поле | Пример |
 |---|---|
 | Prompt | 水 |
 | Reading | みず |
-| Meaning | Water · вода |
+| Meaning | Water |
+| Russian | Вода |
 | Example | 水をください。 |
 | Tags | genki/01 noun |
 | Pitch | 0 |

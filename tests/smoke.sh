@@ -67,3 +67,12 @@ KIOKU_PAGE=keyboard timeout 15 "$bin" --demo 2>"$work/keys.log" || { tail -12 "$
 grep KIOKU_KEYS_OK "$work/keys.log"
 printf '%s\n' '{"colours":{"surface":"111111","primary":"ddeeff"}}' >"$work/palette.json"
 KIOKU_SCHEME="$work/palette.json" "$bin" --demo palette | grep -q '"primary":"#ddeeff"'
+export XDG_DATA_HOME="$work/example" KIOKU_NO_DAEMON=1
+"$bin" deck Genki >/dev/null
+"$bin" import 1 examples.tsv >/dev/null
+"$bin" stats | grep -q '"cards":3'
+python3 - "$XDG_DATA_HOME" <<'PY'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]+'/kioku/collection.db') as db:
+    assert db.execute("select reading,ru,translation from notes where front='今日の天気'").fetchone()==('2:きょう||てん|き','Сегодняшняя погода','How is the weather today?')
+PY
