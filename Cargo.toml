@@ -5,6 +5,7 @@ version="0.1.0-alpha.2"
 edition="2024"
 [dependencies]
 tempfile="3"
+blake3="1"
 cxx="1"
 cxx-qt="0.10"
 cxx-qt-lib="0.10"

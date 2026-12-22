@@ -1,3 +1,4 @@
+mod backup;
 mod decks;
 mod ipc;
 mod media;
@@ -27,6 +28,8 @@ fn run(q: &Value) -> Result<Value> {
     fs::create_dir_all(data.join("backups"))?;
     fs::create_dir_all(&config)?;
     fs::create_dir_all(data.join("media"))?;
+    let lock = fs::File::create(data.join("collection.lock"))?;
+    lock.lock()?;
     let path = config.join("config.toml");
     let mut cfg: toml::Table = if path.exists() {
         fs::read_to_string(&path)?.parse()?
@@ -50,23 +53,29 @@ fn run(q: &Value) -> Result<Value> {
             demo::populate(&tx, now.timestamp())?;
         }
         tx.commit()?;
-    } else {
-        let copy = data.join(format!("backups/{}.db", now.date_naive()));
-        if !copy.exists() || q["op"] == "backup" {
-            let part = copy.with_extension(format!("{}.tmp", std::process::id()));
-            db.backup("main", &part, None)?;
-            fs::rename(
-                part,
-                if q["op"] == "backup" {
-                    data.join(format!("backups/{}.db", now.timestamp_millis()))
-                } else {
-                    copy
-                },
-            )?;
+    }
+    let keep = cfg
+        .get("keep")
+        .and_then(|v| v.as_integer())
+        .unwrap_or(14)
+        .clamp(1, 365);
+    backup::daily(&db, &data, now.date_naive(), keep as usize)?;
+    match q["op"].as_str() {
+        Some("backup") => return Ok(json!({"saved":backup::export(&db,&data)?})),
+        Some("audit") => return backup::audit(&db, &data),
+        Some("restore") => {
+            ensure!(q["confirm"] == true, "Restore requires confirmation");
+            let path = q["path"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("Missing snapshot path"))?;
+            return Ok(
+                json!({"previous":backup::restore(&mut db,&data,std::path::Path::new(path))?}),
+            );
         }
+        _ => {}
     }
     if q["op"] == "settings" {
-        for key in ["limit", "retention", "again", "maximum"] {
+        for key in ["limit", "retention", "again", "maximum", "keep"] {
             if let Some(n) = q[key].as_i64() {
                 cfg.insert(key.into(), n.into());
             }
@@ -89,11 +98,7 @@ fn run(q: &Value) -> Result<Value> {
     let audio = media::attach(&mut input, &data)?;
     let mut out = core::execute(
         &tx,
-        if q["op"] == "settings" || q["op"] == "backup" {
-            &list
-        } else {
-            &input
-        },
+        if q["op"] == "settings" { &list } else { &input },
         now.timestamp(),
         num("retention", 90).clamp(70, 99) as f32 / 100.,
         num("limit", 20).clamp(0, 999),
@@ -106,6 +111,7 @@ fn run(q: &Value) -> Result<Value> {
         return Err(e.into());
     }
     out["dataRoot"] = json!(data);
+    out["keep"] = json!(num("keep", 14).clamp(1, 365));
     out["again"] = json!(again);
     out["maximum"] = json!(maximum);
     out["expanded"] = json!(
@@ -144,12 +150,17 @@ fn main() -> Result<()> {
         }
         Some("--daemon") if temp.is_none() => return ipc::serve(),
         Some("import") if a.len() == 3 => {
-            json!({"op":"import","id":a[1].parse::<i64>()?,"path":a[2]})
+            json!({"op":"import","id":a[1].parse::<i64>()?,"path":fs::canonicalize(&a[2])?})
         }
         Some("deck") if a.len() == 2 => json!({"op":"deck","name":a[1]}),
-        Some("backup") => json!({"op":"backup"}),
+        Some("backup" | "audit") => json!({"op":a[0]}),
+        Some("restore") if a.len() == 3 && a[2] == "--confirm" => {
+            json!({"op":"restore","path":fs::canonicalize(&a[1])?,"confirm":true})
+        }
         Some("stats" | "decks") => json!({"op":"list"}),
-        _ => bail!("kioku [--demo] [decks | stats | deck NAME | import ID FILE | backup]"),
+        _ => bail!(
+            "kioku [--demo] [decks | stats | deck NAME | import ID FILE | backup | audit | restore FILE --confirm]"
+        ),
     };
     let v = ipc::request(&q)?;
     println!(
@@ -157,6 +168,7 @@ fn main() -> Result<()> {
         match a[0].as_str() {
             "stats" =>
                 json!({"days":v["days"],"ratings":v["ratings"],"cards":v["cards"].as_array().unwrap().len()}),
+            "backup" | "audit" | "restore" => v,
             _ => v["decks"].clone(),
         }
     );

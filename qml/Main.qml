@@ -64,6 +64,7 @@ ApplicationWindow {
             notice(r.error);
             return false;
         }
+        if (r.saved) return true;
         if (r.times)
             times = r.times;
         else
@@ -944,7 +945,7 @@ ApplicationWindow {
                 onClicked: if (call({
                     op: "backup"
                 }))
-                    notice("Backup saved")
+                    notice("Full backup saved · backups/")
             }
             T {
                 text: "Kioku  0.1.0 alpha 2    ·    " + (db.demo ? "Demo collection" : "Local collection")

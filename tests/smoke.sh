@@ -45,8 +45,11 @@ if "$bin" import 1 "$work/error.csv"; then exit 1; fi
 python3 - "$work" <<'PY'
 import sqlite3,sys,pathlib
 p=pathlib.Path(sys.argv[1])/'data/kioku/backups'
-assert any(sqlite3.connect(f).execute('select count(*) from notes').fetchone()[0]==3 for f in p.glob('*.db'))
+assert len(list(p.glob('*.kioku')))==1
 PY
+"$bin" deck Temporary
+"$bin" restore "$work"/data/kioku/backups/*.kioku --confirm
+if "$bin" decks | grep -q Temporary; then exit 1; fi
 kill "$pid"; wait "$pid" || true; unset pid
 "$bin" stats | grep -q '"cards":3'
 KIOKU_PAGE=smoke KIOKU_SCREENSHOT="$work/ui.png" "$bin" --demo 2>"$work/log"
