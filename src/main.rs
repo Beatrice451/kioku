@@ -137,6 +137,15 @@ fn handle(input: &str) -> String {
 fn main() -> Result<()> {
     let temp = if env::args().any(|s| s == "--demo") {
         let d = tempfile::tempdir()?;
+        if env::var("KIOKU_PAGE").as_deref() == Ok("loadtest") {
+            use std::io::Write;
+            let mut f = std::io::BufWriter::new(fs::File::create(d.path().join("large.tsv"))?);
+            writeln!(f, "front\tmeaning")?;
+            for i in 1..=10000 {
+                writeln!(f, "Fixture {i}\t山")?;
+            }
+            f.flush()?;
+        }
         DEMO.set(d.path().into()).unwrap();
         Some(d)
     } else {

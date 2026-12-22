@@ -1,6 +1,7 @@
 <RCC><qresource>
 <file>qml/Glyph.qml</file>
 <file>qml/Main.qml</file>
+<file>tests/LoadTest.qml</file>
 <file>qml/Ruby.qml</file>
 <file>qml/Blocks.js</file>
 <file>qml/Scene.qml</file>

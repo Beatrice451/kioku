@@ -26,7 +26,7 @@ pub fn request(q: &Value) -> Result<Value> {
             Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => return run(q),
             Err(e) => return Err(e.into()),
         };
-        conn.set_read_timeout(Some(Duration::from_secs(30)))?;
+        conn.set_read_timeout(Some(Duration::from_secs(300)))?;
         conn.set_write_timeout(Some(Duration::from_secs(5)))?;
         writeln!(conn, "{}", q)?;
         let reply: Value = serde_json::from_reader(BufReader::new(conn))?;

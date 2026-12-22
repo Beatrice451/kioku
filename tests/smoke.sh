@@ -55,3 +55,8 @@ kill "$pid"; wait "$pid" || true; unset pid
 KIOKU_PAGE=smoke KIOKU_SCREENSHOT="$work/ui.png" "$bin" --demo 2>"$work/log"
 grep KIOKU_SMOKE_OK "$work/log"
 "$bin" stats | grep -q '"cards":3'
+KIOKU_PAGE=backup KIOKU_SCREENSHOT="$work/backup.png" "$bin" --demo 2>"$work/backup.log"
+grep KIOKU_RESTORE_OK "$work/backup.log"
+KIOKU_PAGE=loadtest timeout 45 "$bin" --demo 2>"$work/load.log" || { tail -10 "$work/load.log"; exit 1; }
+grep 'Active GUI ticks' "$work/load.log"
+grep KIOKU_LOAD_OK "$work/load.log"

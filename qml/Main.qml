@@ -54,7 +54,7 @@ ApplicationWindow {
     property bool revealed: false
     property var times: []
     property int done: 0
-    property bool modal: editor.opened || dialog.opened
+    property bool modal: editor.opened || dialog.opened || jobs.visible || restorePicker.visible || importPicker.visible
     property var today: db.days[90]
     property int requestId: 0
     property int offset: 0
@@ -131,8 +131,7 @@ ApplicationWindow {
             notice(r.error);
             return false;
         }
-        if (r.saved)
-            return true;
+
         if (r.times)
             times = r.times;
         else
@@ -936,92 +935,142 @@ ApplicationWindow {
                 Layout.fillHeight: true
             }
         }
-        ColumnLayout {
+        Flickable {
+            id: preferences
             visible: page === 3
             anchors.fill: parent
-            anchors.topMargin: 100
-            spacing: w.height < 635 ? 7 : 18
-            Heading {
-                text: "Study"
-            }
-            RowLayout {
-                T {
-                    text: "New cards per day"
+            anchors.topMargin: 94
+            anchors.bottomMargin: 16
+            contentHeight: settingsContent.implicitHeight
+            clip: true
+            ScrollBar.vertical: ScrollBar {}
+            ColumnLayout {
+                id: settingsContent
+                width: parent.width
+                spacing: 16
+                Box {
                     Layout.fillWidth: true
+                    implicitHeight: study.implicitHeight + 44
+                    ColumnLayout {
+                        id: study
+                        anchors.fill: parent
+                        anchors.margins: 22
+                        spacing: 10
+                        Row {
+                            spacing: 12
+                            Glyph {
+                                icon: "clock"
+                                ink: lilac
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Heading {
+                                text: "Study"
+                            }
+                        }
+                        Setting {
+                            keyName: "limit"
+                            caption: "New cards per day"
+                            low: 0
+                            high: 999
+                        }
+                        Setting {
+                            keyName: "retention"
+                            caption: "Desired retention"
+                            low: 70
+                            high: 99
+                            suffix: "%"
+                        }
+                        Setting {
+                            keyName: "again"
+                            caption: "Again delay"
+                            low: 1
+                            high: 10
+                            suffix: "min"
+                        }
+                        Setting {
+                            keyName: "maximum"
+                            caption: "Maximum interval"
+                            low: 1
+                            high: 36500
+                            suffix: "days"
+                        }
+                    }
                 }
-                SpinBox {
-                    from: 0
-                    to: 999
-                    value: db.limit || 0
-                    onValueModified: call({
-                        op: "settings",
-                        limit: value
-                    })
-                }
-            }
-            RowLayout {
-                T {
-                    text: "Desired retention (%)"
+                Box {
                     Layout.fillWidth: true
+                    implicitHeight: collection.implicitHeight + 44
+                    ColumnLayout {
+                        id: collection
+                        anchors.fill: parent
+                        anchors.margins: 22
+                        spacing: 14
+                        Row {
+                            spacing: 12
+                            Glyph {
+                                icon: "cards"
+                                ink: lilac
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Heading {
+                                text: "Collection"
+                            }
+                        }
+                        Setting {
+                            keyName: "keep"
+                            caption: "Daily snapshots to keep"
+                            low: 1
+                            high: 365
+                        }
+                        T {
+                            text: "Daily snapshots include the database. Full backups also include attached audio."
+                            color: dim
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                            font.pixelSize: 14
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 10
+                            B {
+                                label: "Full backup"
+                                bg: lilac
+                                ink: "#231e35"
+                                onClicked: jobs.run({
+                                    op: "backup"
+                                }, "Creating backup")
+                            }
+                            B {
+                                label: "Restore…"
+                                ink: lilac
+                                bg: "#34303e"
+                                onClicked: {
+                                    restorePicker.currentFolder = fileUrl(db.dataRoot + "/backups");
+                                    restorePicker.open();
+                                }
+                            }
+                            B {
+                                label: "Check audio"
+                                ink: lilac
+                                bg: "#34303e"
+                                onClicked: jobs.run({
+                                    op: "audit"
+                                }, "Checking audio")
+                            }
+                            B {
+                                label: "Import…"
+                                ink: lilac
+                                bg: "#34303e"
+                                onClicked: openImport()
+                            }
+                        }
+                    }
                 }
-                SpinBox {
-                    from: 70
-                    to: 99
-                    value: db.retention || 90
-                    onValueModified: call({
-                        op: "settings",
-                        retention: value
-                    })
-                }
-            }
-            RowLayout {
                 T {
-                    text: "Again delay (minutes)"
-                    Layout.fillWidth: true
+                    text: "Kioku  0.1.0 alpha 3    ·    " + (db.demo ? "Demo collection" : "Local collection")
+                    color: dim
+                    font.pixelSize: 13
+                    Layout.alignment: Qt.AlignHCenter
                 }
-                SpinBox {
-                    from: 1
-                    to: 10
-                    value: db.again || 1
-                    onValueModified: call({
-                        op: "settings",
-                        again: value
-                    })
-                }
-            }
-            RowLayout {
-                T {
-                    text: "Maximum interval (days)"
-                    Layout.fillWidth: true
-                }
-                SpinBox {
-                    from: 1
-                    to: 36500
-                    editable: true
-                    value: db.maximum || 36500
-                    onValueModified: call({
-                        op: "settings",
-                        maximum: value
-                    })
-                }
-            }
-            Heading {
-                text: "Collection"
-            }
-            B {
-                label: "Back up now"
-                bg: panel
-                onClicked: if (call({
-                    op: "backup"
-                }))
-                    notice("Full backup saved · backups/")
-            }
-            T {
-                text: "Kioku  0.1.0 alpha 2    ·    " + (db.demo ? "Demo collection" : "Local collection")
-                color: dim
-            }
-            Item {
-                Layout.fillHeight: true
             }
         }
         Item {
@@ -1176,6 +1225,84 @@ ApplicationWindow {
             }
         }
     }
+    component Setting: RowLayout {
+        id: setting
+        required property string keyName
+        required property string caption
+        required property int low
+        required property int high
+        property int amount: db[keyName] || 0
+        property string suffix: ""
+        Layout.fillWidth: true
+        spacing: 6
+        function change(n) {
+            let q = {
+                op: "settings"
+            };
+            q[keyName] = Math.max(low, Math.min(high, n));
+            call(q);
+            valueBox.text = String(amount);
+        }
+        T {
+            Layout.fillWidth: true
+            text: setting.caption
+            wrapMode: Text.Wrap
+        }
+        Rectangle {
+            implicitWidth: setting.suffix ? 180 : 158
+            implicitHeight: 38
+            radius: 19
+            color: "#302c3b"
+            RowLayout {
+                anchors.fill: parent
+                spacing: 0
+                B {
+                    label: "−"
+                    ink: lilac
+                    implicitWidth: 38
+                    implicitHeight: 38
+                    enabled: setting.amount > setting.low
+                    onClicked: setting.change(setting.amount - 1)
+                }
+                TextInput {
+                    id: valueBox
+                    Layout.fillWidth: true
+                    color: fg
+                    selectByMouse: true
+                    font.pixelSize: 15
+                    horizontalAlignment: TextInput.AlignHCenter
+                    text: String(setting.amount)
+                    validator: IntValidator {
+                        bottom: setting.low
+                        top: setting.high
+                    }
+                    onEditingFinished: if (acceptableInput)
+                        setting.change(Number(text))
+                    onActiveFocusChanged: if (!activeFocus && !acceptableInput)
+                        text = String(setting.amount)
+                    Connections {
+                        target: setting
+                        function onAmountChanged() {
+                            valueBox.text = String(setting.amount);
+                        }
+                    }
+                }
+                T {
+                    text: setting.suffix
+                    color: dim
+                    font.pixelSize: 13
+                }
+                B {
+                    icon: "plus"
+                    ink: lilac
+                    implicitWidth: 38
+                    implicitHeight: 38
+                    enabled: setting.amount < setting.high
+                    onClicked: setting.change(setting.amount + 1)
+                }
+            }
+        }
+    }
     component Line: T {
         width: answer.width
         horizontalAlignment: Text.AlignHCenter
@@ -1260,6 +1387,173 @@ ApplicationWindow {
                                 edit({}, db.decks[0].id);
                         }
                     }
+                }
+            }
+        }
+    }
+    function openImport() {
+        if (!db.decks.length) {
+            notice("Create a deck first");
+            return;
+        }
+        importPicker.open();
+    }
+    function fromFile(url) {
+        return decodeURIComponent(url.toString().replace(/^file:\/\//, ""));
+    }
+    FileDialog {
+        id: restorePicker
+        title: "Choose your Kioku backup"
+        nameFilters: ["Kioku backups (*.kioku)"]
+        onAccepted: jobs.askRestore(fromFile(selectedFile))
+    }
+    FileDialog {
+        id: importPicker
+        title: "Choose a table"
+        nameFilters: ["Tables (*.csv *.tsv)"]
+        onAccepted: jobs.askImport(fromFile(selectedFile))
+    }
+    onClosing: close => {
+        if (jobs.busy)
+            close.accepted = false;
+    }
+    Popup {
+        id: jobs
+        property bool busy: false
+        property string titleText: ""
+        property string details: ""
+        property string action: ""
+        property string path: ""
+        property int jobId: 0
+        property string operation: ""
+        property bool testing: false
+        anchors.centerIn: parent
+        width: Math.min(530, w.width - 48)
+        height: Math.min(w.height - 48, actions.implicitHeight + 56)
+        padding: 24
+        modal: true
+        focus: true
+        closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
+        background: Box {
+            border.color: "#443f52"
+        }
+        function show(head, body, mode = "") {
+            titleText = head;
+            details = body;
+            action = mode;
+            open();
+        }
+        function askRestore(file) {
+            path = file;
+            show("Replace this collection?", "Restore only your own backups. Current notes and review history will be replaced. Kioku saves a safety copy first. Existing audio files stay in place.\n\n" + file, "restore");
+        }
+        function askImport(file) {
+            path = file;
+            destination.currentIndex = 0;
+            show("Import notes", "Choose a destination deck. The file must have front and meaning columns. Duplicate rows will be added.\n\n" + file, "import");
+        }
+        function run(q, title) {
+            if (busy)
+                return;
+            busy = true;
+            operation = q.op;
+            show(title, "Please keep Kioku open until this finishes.");
+            q.view = "summary";
+            backend.submit(--jobId, JSON.stringify(q));
+        }
+        Connections {
+            target: backend
+            function onCompleted(token, result) {
+                if (token !== jobs.jobId)
+                    return;
+                jobs.busy = false;
+                let r = JSON.parse(result);
+                if (r.error) {
+                    jobs.show("Could not finish", r.error);
+                    return;
+                }
+                if (r.saved) {
+                    if (jobs.testing) {
+                        jobs.run({
+                            op: "restore",
+                            path: r.saved,
+                            confirm: true
+                        }, "Restoring");
+                        return;
+                    }
+                    jobs.show("Full backup saved", "Copy this file to another device to transfer the collection and its audio.\n\n" + r.saved);
+                } else if (r.previous) {
+                    if (jobs.testing)
+                        console.log("KIOKU_RESTORE_OK");
+                    jobs.show("Collection restored", "Safety copy of the previous database\n\n" + r.previous);
+                    refresh();
+                } else if (r.missing) {
+                    let problems = r.missing.concat(r.external);
+                    let details = problems.length ? problems.slice(0, 6).join("\n") : "All referenced audio files are available.";
+                    jobs.show("Audio check", r.references + " referenced   ·   " + r.missing.length + " missing   ·   " + r.external.length + " external\n\n" + details);
+                } else {
+                    jobs.show("Import complete", "Open Browse to review your new notes.");
+                    refresh();
+                }
+            }
+        }
+        ColumnLayout {
+            id: actions
+            anchors.fill: parent
+            spacing: 18
+            Heading {
+                text: jobs.titleText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            T {
+                Layout.fillWidth: true
+                text: jobs.details
+                wrapMode: Text.Wrap
+                color: dim
+                maximumLineCount: 10
+                elide: Text.ElideMiddle
+            }
+            Pick {
+                id: destination
+                visible: jobs.action === "import"
+                model: db.decks
+                textRole: "path"
+                valueRole: "id"
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Item {
+                    Layout.fillWidth: true
+                }
+                BusyIndicator {
+                    visible: jobs.busy
+                    running: visible
+                }
+                B {
+                    visible: !jobs.busy
+                    label: jobs.action ? "Cancel" : "Done"
+                    ink: lilac
+                    bg: "#34303e"
+                    onClicked: jobs.close()
+                }
+                B {
+                    visible: !!jobs.action
+                    label: jobs.action === "restore" ? "Restore" : "Import"
+                    bg: jobs.action === "restore" ? tones[1] : lilac
+                    ink: "#241d31"
+                    onClicked: if (jobs.action === "restore")
+                        jobs.run({
+                            op: "restore",
+                            path: jobs.path,
+                            confirm: true
+                        }, "Restoring collection")
+                    else
+                        jobs.run({
+                            op: "import",
+                            id: destination.currentValue,
+                            path: jobs.path
+                        }, "Importing notes")
                 }
             }
         }
@@ -1535,6 +1829,10 @@ ApplicationWindow {
         }
     }
     Component.onCompleted: refresh()
+    Loader {
+        active: initialized && db.demo === true && initialPage === "loadtest"
+        source: "qrc:/tests/LoadTest.qml"
+    }
     function demoView() {
         if (!db.demo)
             return;
@@ -1552,6 +1850,13 @@ ApplicationWindow {
         if (initialPage === "small") {
             width = 640;
             height = 660;
+        }
+        if (initialPage === "backup") {
+            page = 3;
+            jobs.testing = true;
+            jobs.run({
+                op: "backup"
+            }, "Creating backup");
         }
         if (initialPage === "settings")
             page = 3;
