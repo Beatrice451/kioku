@@ -1696,7 +1696,7 @@ ApplicationWindow {
         focus: true
         padding: 22
         width: Math.min(w.width - 42, 720)
-        height: Math.min(w.height - 42, 654)
+        height: Math.min(w.height - 42, 712)
         background: Box {
             border.color: "#494158"
         }
@@ -1878,19 +1878,19 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 16
-                        CheckBox {
-                            id: skip
-                            text: "Skip duplicate prompts"
-                            checked: true
-                        }
-                        CheckBox {
-                            id: reversed
-                            text: "Create reverse cards"
-                        }
-                    }
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 16
+                CheckBox {
+                    id: skip
+                    text: "Skip duplicate prompts"
+                    checked: true
+                }
+                CheckBox {
+                    id: reversed
+                    text: "Create reverse cards"
                 }
             }
             RowLayout {
