@@ -1,6 +1,7 @@
 mod backup;
 mod decks;
 mod ipc;
+mod languages;
 mod media;
 mod query;
 mod table;
@@ -43,14 +44,18 @@ fn run(q: &Value) -> Result<Value> {
     let demo = env::args().any(|a| a == "--demo");
     let now = chrono::Local::now();
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(version <= 2, "Newer collection format");
+    ensure!(version <= 3, "Newer collection format");
     if version == 1 {
         decks::migrate(&mut db, &data.join("backups"))?;
+    }
+    if version == 1 || version == 2 {
+        languages::migrate(&mut db, &data.join("backups"))?;
     }
     if version == 0 {
         let tx = db.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.execute_batch(decks::V2)?;
+        tx.execute_batch(languages::V3)?;
         if demo {
             demo::populate(&tx, now.timestamp())?;
         }
@@ -126,6 +131,7 @@ fn run(q: &Value) -> Result<Value> {
     );
     out["demo"] = json!(demo);
     out["theme"] = theme::colours();
+    out["templates"] = serde_json::from_str(include_str!("templates.json"))?;
     Ok(out)
 }
 fn handle(input: &str) -> String {

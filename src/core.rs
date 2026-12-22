@@ -52,12 +52,16 @@ pub(crate) fn save(db: &Connection, q: &Value) -> Result<()> {
         f("audio"),
         f("pitch"),
         f("kind"),
+        f("ru"),
+        f("translation"),
+        f("onyomi"),
+        f("kunyomi"),
         q["note"].as_i64().unwrap_or(0)
     ];
     if q["note"].as_i64().unwrap_or(0) > 0 {
-        ensure!(db.execute("UPDATE notes SET deck=?1,front=?2,reading=?3,meaning=?4,extra=?5,tags=?6,audio=?7,pitch=?8,kind=?9 WHERE id=?10",p)?==1,"Missing note");
+        ensure!(db.execute("UPDATE notes SET deck=?1,front=?2,reading=?3,meaning=?4,extra=?5,tags=?6,audio=?7,pitch=?8,kind=?9,ru=?10,translation=?11,onyomi=?12,kunyomi=?13 WHERE id=?14",p)?==1,"Missing note");
     } else {
-        db.execute("INSERT INTO notes(deck,front,reading,meaning,extra,tags,audio,pitch,kind) VALUES(?,?,?,?,?,?,?,?,?)",&p[..9])?;
+        db.execute("INSERT INTO notes(deck,front,reading,meaning,extra,tags,audio,pitch,kind,ru,translation,onyomi,kunyomi) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",&p[..13])?;
         let id = db.last_insert_rowid();
         db.execute("INSERT INTO cards(note) VALUES(?)", [id])?;
         if q["both"] == true {
@@ -162,6 +166,7 @@ mod tests {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
+        db.execute_batch(languages::V3)?;
         execute(&db, &json!({"op":"deck","name":"Genki"}), 100, 0.9, 10)?;
         execute(
             &db,
@@ -236,6 +241,7 @@ fn custom_steps_and_cap() -> Result<()> {
     let db = Connection::open_in_memory()?;
     db.execute_batch(include_str!("schema.sql"))?;
     db.execute_batch(decks::V2)?;
+    db.execute_batch(languages::V3)?;
     db.execute_batch("INSERT INTO decks(name) VALUES('Genki')")?;
     save(&db, &json!({"front":"猫","meaning":"Cat","deck":1}))?;
     let q = json!({"op":"preview","id":1,"again":4,"maximum":1});

@@ -23,6 +23,10 @@ pub fn populate(db: &Connection, now: i64) -> Result<()> {
         }
     }
     db.execute_batch("UPDATE notes SET tags='genki/02' WHERE id%2=0;UPDATE notes SET tags='genki/02 noun' WHERE deck=1 AND id%2=0;UPDATE notes SET tags='genki/01 noun' WHERE id=1;")?;
+    db.execute_batch("UPDATE notes SET ru='Свет солнца сквозь листву',translation='The sunlight through the trees is beautiful.' WHERE id=1;
+        UPDATE notes SET ru='Студент' WHERE id=2;
+        UPDATE notes SET ru='Луна',onyomi='ゲツ・ガツ',kunyomi='つき' WHERE front='月';
+        UPDATE notes SET ru='Гора',onyomi='サン',kunyomi='やま' WHERE front='山';")?;
     for (i, n) in [12, 22, 15, 28, 18, 31, 9].iter().enumerate() {
         for j in 0..*n {
             db.execute(

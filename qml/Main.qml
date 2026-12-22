@@ -849,7 +849,7 @@ ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             T {
-                                text: modelData.meaning
+                                text: modelData.meaning + (modelData.ru ? "  ·  " + modelData.ru : "")
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                             }
@@ -1148,7 +1148,7 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 12
                         Repeater {
-                            model: Blocks.layout(card, revealed)
+                            model: Blocks.layout(card, revealed, db.templates)
                             Column {
                                 required property string modelData
                                 width: answer.width
@@ -1170,9 +1170,13 @@ ApplicationWindow {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                 }
                                 Line {
-                                    visible: ["extra", "meaning", "pitch"].includes(modelData) && !!card[modelData]
-                                    text: (modelData === "pitch" ? "Pitch  " : "") + (card[modelData] || "")
-                                    color: modelData === "meaning" ? fg : modelData === "pitch" ? lilac : dim
+                                    visible: ["extra", "meaning", "pitch", "ru", "translation", "onyomi", "kunyomi"].includes(modelData) && !!card[modelData]
+                                    text: (({
+                                                pitch: "Pitch  ",
+                                                onyomi: "音  ",
+                                                kunyomi: "訓  "
+                                            })[modelData] || "") + (card[modelData] || "")
+                                    color: modelData === "meaning" ? fg : ["pitch", "onyomi", "kunyomi"].includes(modelData) ? lilac : dim
                                     font.pixelSize: modelData === "meaning" ? card.reverse ? 30 : 24 : 18
                                 }
                             }
@@ -1517,14 +1521,14 @@ ApplicationWindow {
                         columnSpacing: 25
                         rowSpacing: 8
                         Repeater {
-                            model: ["front", "meaning", "reading", "extra", "tags", "pitch", "kind"]
+                            model: ["front", "meaning", "reading", "ru", "extra", "translation", "tags", "pitch", "kind", "onyomi", "kunyomi"]
                             RowLayout {
                                 id: slotRow
                                 required property string modelData
                                 required property int index
                                 Layout.fillWidth: true
                                 T {
-                                    text: ["Prompt *", "Meaning *", "Reading", "Example", "Tags", "Pitch", "Note type"][slotRow.index]
+                                    text: ["Prompt *", "Meaning *", "Reading", "Russian", "Example", "Translation", "Tags", "Pitch", "Note type", "On’yomi", "Kun’yomi"][slotRow.index]
                                     color: dim
                                     Layout.preferredWidth: 94
                                 }
@@ -1559,7 +1563,7 @@ ApplicationWindow {
                                 color: wizard.issue || wizard.report.invalid ? tones[1] : lilac
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
-                                text: wizard.busy ? "Checking rows…" : wizard.issue ? wizard.issue : !wizard.report.mapped ? "Choose different columns for prompt and meaning." : wizard.report.invalid ? wizard.report.invalid + " incomplete rows. Fix the source file before importing." : wizard.report.total + " rows   ·   " + wizard.report.duplicates + " duplicate prompts"
+                                text: wizard.busy ? "Checking rows…" : wizard.issue ? wizard.issue : !wizard.report.mapped ? "Choose different columns for prompt and meaning." : wizard.report.invalid ? wizard.report.invalid + " incomplete rows. Fix the source file before importing." : wizard.report.total + " rows   ·   " + wizard.report.duplicates + (wizard.report.duplicates === 1 ? " duplicate prompt" : " duplicate prompts")
                             }
                             Repeater {
                                 model: wizard.report.examples || []
@@ -1610,7 +1614,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                 }
                 B {
-                    label: "Import " + wizard.planned + " notes"
+                    label: "Import " + wizard.planned + (wizard.planned === 1 ? " note" : " notes")
                     bg: lilac
                     ink: "#251b32"
                     enabled: !wizard.busy && !wizard.issue && wizard.planned > 0 && !wizard.report.invalid
@@ -1777,7 +1781,7 @@ ApplicationWindow {
         id: picker
         title: "Import audio"
         nameFilters: ["Audio (*.wav *.ogg *.opus *.mp3 *.m4a *.flac *.aac)"]
-        onAccepted: fields.itemAt(6).text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
+        onAccepted: fields.itemAt(10).text = decodeURIComponent(selectedFile.toString().replace(/^file:\/\//, ""))
     }
     Drawer {
         id: editor
@@ -1788,7 +1792,7 @@ ApplicationWindow {
         dragMargin: 0
         property int note: 0
         property string stamp: ""
-        property var keys: ["front", "reading", "meaning", "extra", "tags", "pitch", "audio"]
+        property var keys: ["front", "reading", "meaning", "ru", "onyomi", "kunyomi", "extra", "translation", "tags", "pitch", "audio"]
         background: Rectangle {
             color: panel
         }
@@ -1860,34 +1864,44 @@ ApplicationWindow {
                                 ink: fg
                                 accent: lilac
                                 size: base.length > 12 ? 17 : 27
-                                base: fields.count === 7 ? fields.itemAt(0).text : ""
-                                reading: fields.count === 7 ? fields.itemAt(1).text : ""
+                                base: fields.count === editor.keys.length ? fields.itemAt(0).text : ""
+                                reading: fields.count === editor.keys.length ? fields.itemAt(1).text : ""
                             }
                             T {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
-                                text: fields.count === 7 ? fields.itemAt(2).text : ""
+                                text: fields.count === editor.keys.length ? fields.itemAt(2).text : ""
+                            }
+                            T {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                color: dim
+                                visible: !!text
+                                font.pixelSize: 13
+                                text: fields.count === editor.keys.length ? fields.itemAt(3).text : ""
                             }
                         }
                     }
                     Repeater {
                         id: fields
-                        model: 7
+                        model: editor.keys.length
                         Field {
                             required property int index
                             width: form.width
                             leftPadding: 108
-                            rightPadding: index === 6 ? 88 : 10
+                            visible: ![4, 5].includes(index) || typeBox.currentText === "Kanji" || !!text
+                            rightPadding: index === 10 ? 88 : 10
                             B {
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                visible: index === 6
+                                visible: index === 10
                                 label: "Choose"
                                 ink: lilac
                                 onClicked: picker.open()
                             }
-                            property string caption: ["Prompt *", "Reading", "Meaning *", "Example", "Tags", "Pitch", "Audio"][index]
+                            property string caption: ["Prompt *", "Reading", "Meaning *", "Russian", "On’yomi", "Kun’yomi", "Example", "Translation", "Tags", "Pitch", "Audio"][index]
                             T {
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: 14
@@ -1895,7 +1909,7 @@ ApplicationWindow {
                                 color: lilac
                                 font.pixelSize: 13
                             }
-                            placeholderText: ["日本語", "にほんご", "Japanese language", "Sentence or explanation", "genki/01", "Accent number", "Absolute file path"][index]
+                            placeholderText: ["日本語", "にほんご", "English or primary meaning", "Японский язык", "ニチ・ジツ", "ひ・か", "Sentence or explanation", "Example translation", "genki/01", "Accent number", "Absolute file path"][index]
                         }
                     }
                     T {
@@ -1903,7 +1917,7 @@ ApplicationWindow {
                         wrapMode: Text.Wrap
                         color: dim
                         font.pixelSize: 13
-                        text: "Furigana · Use | between characters. For 食べる enter た||."
+                        text: "Furigana · 食べる → た||     今日の → 2:きょう|"
                     }
                     Row {
                         spacing: 12
@@ -1918,9 +1932,9 @@ ApplicationWindow {
                         }
                         B {
                             label: "Clear audio"
-                            visible: fields.count === 7 && !!fields.itemAt(6).text
+                            visible: fields.count === editor.keys.length && !!fields.itemAt(10).text
                             ink: dim
-                            onClicked: fields.itemAt(6).clear()
+                            onClicked: fields.itemAt(10).clear()
                         }
                     }
                     CheckBox {
@@ -2048,6 +2062,13 @@ ApplicationWindow {
     function demoView() {
         if (!db.demo)
             return;
+        if (initialPage === "ruby") {
+            edit({}, 1);
+            fields.itemAt(0).text = "今日の天気";
+            fields.itemAt(1).text = "2:きょう||てん|き";
+            fields.itemAt(2).text = "Today’s weather";
+            fields.itemAt(3).text = "Сегодняшняя погода";
+        }
         if (initialPage === "review") {
             start(1);
         }

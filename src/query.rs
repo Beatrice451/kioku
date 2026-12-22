@@ -5,15 +5,25 @@ use rusqlite::functions::FunctionFlags;
 use std::collections::{BTreeSet, HashMap};
 
 const PAGE: i64 = 40;
-const COLUMNS: &str = "SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind";
+const COLUMNS: &str = "SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind,n.ru,n.translation,n.onyomi,n.kunyomi";
 const FROM: &str = " FROM cards c JOIN notes n ON n.id=c.note";
 const ORDER: &str = " ORDER BY c.last IS NULL,c.due,c.id";
 const TREE: &str = "WITH RECURSIVE branch(id) AS (SELECT ?1 UNION SELECT decks.id FROM decks JOIN branch ON decks.parent=branch.id) ";
 const MATCH:&str=" FROM cards c JOIN notes n ON c.note=n.id JOIN decks d ON d.id=n.deck WHERE (?1=0 OR n.deck IN branch)
- AND (?2='' OR tagged(n.tags,?2)) AND (?3='' OR contains_text(n.front||' '||replace(n.reading,'|','')||' '||n.meaning||' '||n.tags||' '||n.extra||' '||d.name,?3))";
+ AND (?2='' OR tagged(n.tags,?2)) AND (?3='' OR contains_text(n.front||' '||plain_reading(n.reading)||' '||n.meaning||' '||n.tags||' '||n.extra||' '||n.ru||' '||n.translation||' '||n.onyomi||' '||n.kunyomi||' '||d.name,?3))";
 
 fn install_filters(db: &Connection) -> Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    db.create_scalar_function("plain_reading", 1, flags, |ctx| {
+        let s = ctx.get_raw(0).as_str().unwrap_or("");
+        Ok(s.split('|')
+            .map(|part| {
+                part.split_once(':')
+                    .filter(|(n, _)| n.parse::<u32>().is_ok())
+                    .map_or(part, |(_, r)| r)
+            })
+            .collect::<String>())
+    })?;
     db.create_scalar_function("contains_text", 2, flags, |ctx| {
         let text = ctx.get_raw(0).as_str().unwrap_or("");
         let query = ctx.get_raw(1).as_str().unwrap_or("");
@@ -44,7 +54,18 @@ fn cards(db: &Connection, sql: &str, p: impl rusqlite::Params, now: i64) -> Resu
         };
         let mut c = json!({"id":num(0)?,"note":num(1)?,"deck":num(2)?,"reverse":num(3)?,"revision":num(6)?,"state":state,"ready":due<=now,"due":due});
         for (i, key) in [
-            "front", "reading", "meaning", "extra", "tags", "audio", "pitch", "kind",
+            "front",
+            "reading",
+            "meaning",
+            "extra",
+            "tags",
+            "audio",
+            "pitch",
+            "kind",
+            "ru",
+            "translation",
+            "onyomi",
+            "kunyomi",
         ]
         .iter()
         .enumerate()
@@ -59,7 +80,19 @@ fn cards(db: &Connection, sql: &str, p: impl rusqlite::Params, now: i64) -> Resu
 fn fingerprint(c: &Value) -> String {
     let mut h = blake3::Hasher::new();
     for field in [
-        "deck", "front", "reading", "meaning", "extra", "tags", "audio", "pitch", "kind",
+        "deck",
+        "front",
+        "reading",
+        "meaning",
+        "extra",
+        "tags",
+        "audio",
+        "pitch",
+        "kind",
+        "ru",
+        "translation",
+        "onyomi",
+        "kunyomi",
     ] {
         h.update(c[field].to_string().as_bytes()).update(&[0]);
     }
@@ -189,6 +222,7 @@ mod tests {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
+        db.execute_batch(languages::V3)?;
         db.execute_batch(
             "INSERT INTO decks(name) VALUES('Genki');
  INSERT INTO decks(name,parent) VALUES('Lesson',1);

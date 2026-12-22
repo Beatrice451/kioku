@@ -173,9 +173,19 @@ pub fn restore(db: &mut Connection, data: &Path, path: &Path) -> Result<PathBuf>
     extract(&package, "collection.db", &mut copy)?;
     let source = Connection::open(copy.path())?;
     source.execute_batch("PRAGMA trusted_schema=OFF")?;
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 2 {
+        let empty = Connection::open_in_memory()?;
+        empty.execute_batch(include_str!("schema.sql"))?;
+        empty.execute_batch(decks::V2)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v2 collection"
+        );
+        source.execute_batch(languages::V3)?;
+    }
     ensure!(
         schema(&source)? == schema(db)?
-            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 2,
+            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 3,
         "Incompatible collection"
     );
     ensure!(
@@ -233,6 +243,7 @@ mod tests {
         let db = Connection::open(dir.path().join("collection.db"))?;
         db.execute_batch(include_str!("schema.sql"))?;
         db.execute_batch(decks::V2)?;
+        db.execute_batch(languages::V3)?;
         Ok((dir, db))
     }
     #[test]

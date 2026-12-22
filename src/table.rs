@@ -5,8 +5,18 @@ use anyhow::Context;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
-const NAMES: [&str; 7] = [
-    "front", "meaning", "reading", "extra", "tags", "pitch", "kind",
+const NAMES: [&str; 11] = [
+    "front",
+    "meaning",
+    "reading",
+    "extra",
+    "tags",
+    "pitch",
+    "kind",
+    "ru",
+    "translation",
+    "onyomi",
+    "kunyomi",
 ];
 fn field_names(header: &str) -> &str {
     match header
@@ -17,6 +27,10 @@ fn field_names(header: &str) -> &str {
     {
         "expression" | "word" | "prompt" | "kanji" | "japanese" | "слово" | "front" => "front",
         "meaning" | "back" | "translation" | "english" | "перевод" => "meaning",
+        "russian" | "ru" | "русский" => "ru",
+        "example translation" | "example_translation" | "sentence_translation" => "translation",
+        "onyomi" => "onyomi",
+        "kunyomi" => "kunyomi",
         "reading" | "kana" | "furigana" | "чтение" => "reading",
         "example" | "sentence" | "extra" | "пример" => "extra",
         "tags" | "tag" | "теги" => "tags",
@@ -154,6 +168,8 @@ mod tests {
     fn mapping_and_duplicate_policy() -> Result<()> {
         let db = Connection::open_in_memory()?;
         db.execute_batch(include_str!("schema.sql"))?;
+        db.execute_batch(decks::V2)?;
+        db.execute_batch(languages::V3)?;
         db.execute("INSERT INTO decks(name) VALUES('Test')", [])?;
         let table = tempfile::NamedTempFile::new()?;
         fs::write(table.path(), "A,B,Kana\nWater,水,みず\nWater,水,みず\n")?;

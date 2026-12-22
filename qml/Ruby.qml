@@ -1,3 +1,4 @@
+import "Blocks.js" as Blocks
 import QtQuick
 
 Column {
@@ -7,9 +8,8 @@ Column {
     property color ink: "#eeeaf5"
     property color accent: "#c7b9fc"
     property int size: 52
-    property var groups: reading.split("|")
-    property var characters: Array.from(base)
-    property bool segmented: groups.length > 1 && groups.length === characters.length
+    property var groups: reading.includes("|") || /^\d+:/.test(reading) ? Blocks.groupRuby(base, reading) : []
+    property bool segmented: groups.length > 0
     property int rubySize: Math.max(12, Math.round(size * .39))
     property bool fits: segmented && runs.implicitWidth <= width
     Row {
@@ -17,14 +17,14 @@ Column {
         visible: ruby.fits
         anchors.horizontalCenter: parent.horizontalCenter
         Repeater {
-            model: ruby.segmented ? ruby.characters : []
+            model: ruby.groups
             Column {
                 required property int index
-                required property string modelData
+                required property var modelData
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     height: font.pixelSize * 1.45
-                    text: ruby.groups[index] || "　"
+                    text: modelData.reading || "　"
                     textFormat: Text.PlainText
                     color: ruby.accent
                     font.family: "Noto Sans CJK JP"
@@ -32,7 +32,7 @@ Column {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData
+                    text: modelData.base
                     textFormat: Text.PlainText
                     color: ruby.ink
                     font.family: "Noto Sans CJK JP"
@@ -42,7 +42,7 @@ Column {
         }
     }
     Repeater {
-        model: ruby.fits ? [] : [ruby.reading.replace(/\|/g, ""), ruby.base]
+        model: ruby.fits ? [] : [ruby.reading.split("|").map(p => p.replace(/^\d+:/, "")).join(""), ruby.base]
         Text {
             required property string modelData
             required property int index
