@@ -3,6 +3,7 @@ mod decks;
 mod ipc;
 mod media;
 mod query;
+mod table;
 mod theme;
 static DEMO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 mod bridge;
@@ -137,6 +138,12 @@ fn handle(input: &str) -> String {
 fn main() -> Result<()> {
     let temp = if env::args().any(|s| s == "--demo") {
         let d = tempfile::tempdir()?;
+        if matches!(env::var("KIOKU_PAGE").as_deref(), Ok("import" | "wizard")) {
+            fs::write(
+                d.path().join("lesson-03.tsv"),
+                "Expression\tKana\tEnglish\tTags\n食べる\tた||\tTo eat\tgenki/03\n水\tみず\tWater\tgenki/03\n飲む\tの|\tTo drink\tgenki/03\n",
+            )?;
+        }
         if env::var("KIOKU_PAGE").as_deref() == Ok("loadtest") {
             use std::io::Write;
             let mut f = std::io::BufWriter::new(fs::File::create(d.path().join("large.tsv"))?);

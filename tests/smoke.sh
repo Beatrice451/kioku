@@ -60,3 +60,5 @@ grep KIOKU_RESTORE_OK "$work/backup.log"
 KIOKU_PAGE=loadtest timeout 45 "$bin" --demo 2>"$work/load.log" || { tail -10 "$work/load.log"; exit 1; }
 grep 'Active GUI ticks' "$work/load.log"
 grep KIOKU_LOAD_OK "$work/load.log"
+KIOKU_PAGE=wizard timeout 15 "$bin" --demo 2>"$work/import.log" || { tail -10 "$work/import.log"; exit 1; }
+grep KIOKU_IMPORT_OK "$work/import.log"

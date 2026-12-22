@@ -36,7 +36,7 @@ fn options(
 fn field<'a>(q: &'a Value, key: &str) -> &'a str {
     q[key].as_str().unwrap_or("").trim()
 }
-fn save(db: &Connection, q: &Value) -> Result<()> {
+pub(crate) fn save(db: &Connection, q: &Value) -> Result<()> {
     let f = |k| field(q, k);
     ensure!(
         !f("front").is_empty() && !f("meaning").is_empty(),
@@ -69,6 +69,7 @@ fn save(db: &Connection, q: &Value) -> Result<()> {
 pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Result<Value> {
     let id = q["id"].as_i64().unwrap_or(0);
     let mut focus = 0;
+    let mut report = Value::Null;
     match field(q, "op") {
         "deck" => {
             let name = field(q, "name");
@@ -88,30 +89,9 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
             query::check_edit(db, id, q)?;
             db.execute("DELETE FROM notes WHERE id=?", [id])?;
         }
+        "inspect" => return table::process(db, q, true),
         "import" => {
-            let path = field(q, "path");
-            let mut reader = csv::ReaderBuilder::new()
-                .delimiter(if path.ends_with(".tsv") { b'\t' } else { b',' })
-                .from_path(path)?;
-            let headers = reader.headers()?.clone();
-            ensure!(
-                ["front", "meaning"]
-                    .iter()
-                    .all(|x| headers.iter().any(|k| k == *x)),
-                "Expected front and meaning headers"
-            );
-            for line in reader.records() {
-                let line = line?;
-                let mut n = json!({"deck":id,"kind":"Basic"});
-                for k in [
-                    "front", "reading", "meaning", "extra", "tags", "pitch", "kind",
-                ] {
-                    if let Some(i) = headers.iter().position(|x| x == k) {
-                        n[k] = json!(line[i].to_string());
-                    }
-                }
-                save(db, &n)?;
-            }
+            report = table::process(db, q, false)?;
         }
         "preview" => {
             return Ok(
@@ -169,6 +149,9 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
     }
     let mut out = json!({"focus":focus,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":(limit-new_today).max(0),"limit":limit,"retention":(ret*100.).round() as i32});
     query::fill(db, q, &mut out, now)?;
+    if !report.is_null() {
+        out["imported"] = report["inserted"].clone();
+    }
     Ok(out)
 }
 

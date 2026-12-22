@@ -54,7 +54,7 @@ ApplicationWindow {
     property bool revealed: false
     property var times: []
     property int done: 0
-    property bool modal: editor.opened || dialog.opened || jobs.visible || restorePicker.visible || importPicker.visible
+    property bool modal: editor.opened || dialog.opened || jobs.visible || wizard.visible || restorePicker.visible || importPicker.visible
     property var today: db.days[90]
     property int requestId: 0
     property int offset: 0
@@ -1391,6 +1391,234 @@ ApplicationWindow {
             }
         }
     }
+    Popup {
+        id: wizard
+        property string path: ""
+        property var report: ({})
+        property var mapping: ({})
+        property bool busy: false
+        property int token: 1000000
+        property string issue: ""
+        readonly property int planned: report.mapped ? report.total - report.invalid - (skip.checked ? report.duplicates : 0) : 0
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        padding: 22
+        width: Math.min(w.width - 42, 720)
+        height: Math.min(w.height - 42, 654)
+        background: Box {
+            border.color: "#494158"
+        }
+        function begin(file, deck = 0) {
+            path = file;
+            mapping = {};
+            report = {};
+            issue = "";
+            skip.checked = true;
+            reversed.checked = false;
+            dest.currentIndex = Math.max(0, db.decks.findIndex(d => d.id === deck));
+            open();
+            inspect();
+        }
+        function inspect() {
+            busy = true;
+            issue = "";
+            backend.submit(++token, JSON.stringify({
+                op: "inspect",
+                view: "summary",
+                id: dest.currentValue,
+                path: path,
+                mapping: mapping
+            }));
+        }
+        function commit() {
+            if (busy || issue || planned <= 0 || report.invalid)
+                return;
+            let q = {
+                op: "import",
+                path: path,
+                id: dest.currentValue,
+                digest: report.digest,
+                skip: skip.checked,
+                mapping: report.mapping,
+                both: reversed.checked,
+                expectedDuplicates: report.duplicates
+            };
+            close();
+            jobs.run(q, "Importing notes");
+        }
+        Connections {
+            target: backend
+            function onCompleted(id, output) {
+                if (!wizard.visible || id !== wizard.token)
+                    return;
+                wizard.busy = false;
+                let r = JSON.parse(output);
+                if (r.error) {
+                    wizard.issue = r.error;
+                    return;
+                }
+                wizard.report = r;
+                wizard.mapping = r.mapping;
+                if (initialPage === "wizard" && db.demo) {
+                    if (wizard.planned !== 2)
+                        throw Error("Duplicate preview");
+                    wizard.commit();
+                }
+            }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 14
+            RowLayout {
+                Heading {
+                    text: "Import notes"
+                    Layout.fillWidth: true
+                }
+                T {
+                    text: wizard.path.split("/").pop()
+                    color: dim
+                    elide: Text.ElideMiddle
+                    Layout.maximumWidth: 200
+                }
+                B {
+                    icon: "close"
+                    onClicked: wizard.close()
+                }
+            }
+            RowLayout {
+                T {
+                    text: "Deck"
+                    Layout.preferredWidth: 94
+                    color: dim
+                }
+                Pick {
+                    id: dest
+                    model: db.decks
+                    textRole: "path"
+                    valueRole: "id"
+                    Layout.fillWidth: true
+                    onActivated: wizard.inspect()
+                }
+            }
+            Flickable {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentHeight: contents.implicitHeight
+                clip: true
+                ScrollBar.vertical: ScrollBar {}
+                ColumnLayout {
+                    id: contents
+                    width: parent.width
+                    spacing: 14
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: wizard.width > 605 ? 2 : 1
+                        columnSpacing: 25
+                        rowSpacing: 8
+                        Repeater {
+                            model: ["front", "meaning", "reading", "extra", "tags", "pitch", "kind"]
+                            RowLayout {
+                                id: slotRow
+                                required property string modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                T {
+                                    text: ["Prompt *", "Meaning *", "Reading", "Example", "Tags", "Pitch", "Note type"][slotRow.index]
+                                    color: dim
+                                    Layout.preferredWidth: 94
+                                }
+                                Pick {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 200
+                                    implicitHeight: 37
+                                    enabled: !wizard.busy
+                                    model: ["Ignore"].concat(wizard.report.headers || [])
+                                    currentIndex: wizard.mapping[slotRow.modelData] === undefined ? 0 : wizard.mapping[slotRow.modelData] + 1
+                                    onActivated: {
+                                        let m = Object.assign({}, wizard.mapping);
+                                        m[slotRow.modelData] = currentIndex - 1;
+                                        wizard.mapping = m;
+                                        wizard.inspect();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: sample.implicitHeight + 28
+                        color: "#19181f"
+                        radius: 16
+                        ColumnLayout {
+                            id: sample
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 8
+                            T {
+                                color: wizard.issue || wizard.report.invalid ? tones[1] : lilac
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                                text: wizard.busy ? "Checking rows…" : wizard.issue ? wizard.issue : !wizard.report.mapped ? "Choose different columns for prompt and meaning." : wizard.report.invalid ? wizard.report.invalid + " incomplete rows. Fix the source file before importing." : wizard.report.total + " rows   ·   " + wizard.report.duplicates + " duplicate prompts"
+                            }
+                            Repeater {
+                                model: wizard.report.examples || []
+                                RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    T {
+                                        text: modelData.front
+                                        Layout.preferredWidth: sample.width * .32
+                                        elide: Text.ElideRight
+                                    }
+                                    T {
+                                        text: modelData.meaning
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        color: dim
+                                    }
+                                    T {
+                                        visible: modelData.duplicate
+                                        text: "Duplicate"
+                                        font.pixelSize: 13
+                                        color: tones[1]
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 16
+                        CheckBox {
+                            id: skip
+                            text: "Skip duplicate prompts"
+                            checked: true
+                        }
+                        CheckBox {
+                            id: reversed
+                            text: "Create reverse cards"
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                T {
+                    text: "Matches in this deck only"
+                    color: dim
+                    font.pixelSize: 13
+                    Layout.fillWidth: true
+                }
+                B {
+                    label: "Import " + wizard.planned + " notes"
+                    bg: lilac
+                    ink: "#251b32"
+                    enabled: !wizard.busy && !wizard.issue && wizard.planned > 0 && !wizard.report.invalid
+                    onClicked: wizard.commit()
+                }
+            }
+        }
+    }
     function openImport() {
         if (!db.decks.length) {
             notice("Create a deck first");
@@ -1411,7 +1639,7 @@ ApplicationWindow {
         id: importPicker
         title: "Choose a table"
         nameFilters: ["Tables (*.csv *.tsv)"]
-        onAccepted: jobs.askImport(fromFile(selectedFile))
+        onAccepted: wizard.begin(fromFile(selectedFile))
     }
     onClosing: close => {
         if (jobs.busy)
@@ -1446,11 +1674,6 @@ ApplicationWindow {
         function askRestore(file) {
             path = file;
             show("Replace this collection?", "Restore only your own backups. Current notes and review history will be replaced. Kioku saves a safety copy first. Existing audio files stay in place.\n\n" + file, "restore");
-        }
-        function askImport(file) {
-            path = file;
-            destination.currentIndex = 0;
-            show("Import notes", "Choose a destination deck. The file must have front and meaning columns. Duplicate rows will be added.\n\n" + file, "import");
         }
         function run(q, title) {
             if (busy)
@@ -1492,7 +1715,11 @@ ApplicationWindow {
                     let details = problems.length ? problems.slice(0, 6).join("\n") : "All referenced audio files are available.";
                     jobs.show("Audio check", r.references + " referenced   ·   " + r.missing.length + " missing   ·   " + r.external.length + " external\n\n" + details);
                 } else {
-                    jobs.show("Import complete", "Open Browse to review your new notes.");
+                    jobs.show("Import complete", r.imported + " notes added. Open Browse to review them.");
+                    if (initialPage === "wizard" && db.demo && r.total === 22 && r.imported === 2) {
+                        console.log("KIOKU_IMPORT_OK");
+                        Qt.quit();
+                    }
                     refresh();
                 }
             }
@@ -1514,14 +1741,6 @@ ApplicationWindow {
                 maximumLineCount: 10
                 elide: Text.ElideMiddle
             }
-            Pick {
-                id: destination
-                visible: jobs.action === "import"
-                model: db.decks
-                textRole: "path"
-                valueRole: "id"
-                Layout.fillWidth: true
-            }
             RowLayout {
                 Item {
                     Layout.fillWidth: true
@@ -1539,21 +1758,14 @@ ApplicationWindow {
                 }
                 B {
                     visible: !!jobs.action
-                    label: jobs.action === "restore" ? "Restore" : "Import"
-                    bg: jobs.action === "restore" ? tones[1] : lilac
+                    label: "Restore"
+                    bg: tones[1]
                     ink: "#241d31"
-                    onClicked: if (jobs.action === "restore")
-                        jobs.run({
-                            op: "restore",
-                            path: jobs.path,
-                            confirm: true
-                        }, "Restoring collection")
-                    else
-                        jobs.run({
-                            op: "import",
-                            id: destination.currentValue,
-                            path: jobs.path
-                        }, "Importing notes")
+                    onClicked: jobs.run({
+                        op: "restore",
+                        path: jobs.path,
+                        confirm: true
+                    }, "Restoring collection")
                 }
             }
         }
@@ -1850,6 +2062,10 @@ ApplicationWindow {
         if (initialPage === "small") {
             width = 640;
             height = 660;
+        }
+        if (initialPage === "import" || initialPage === "wizard") {
+            page = 3;
+            wizard.begin(db.dataRoot + "/lesson-03.tsv", 1);
         }
         if (initialPage === "backup") {
             page = 3;
