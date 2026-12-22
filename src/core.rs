@@ -28,7 +28,21 @@ fn options(
         )
     });
     out[0].1 = 60 * q["again"].as_i64().unwrap_or(1).clamp(1, 10);
-    if last.is_none() {
+    let step = q["step"].as_i64().unwrap_or(0).clamp(0, 120) * 60;
+    let previous: i64 = db.query_row(
+        "SELECT COALESCE(due-last,0) FROM cards WHERE id=?",
+        [id],
+        |r| r.get(0),
+    )?;
+    if step > 0 && previous < 86400 {
+        let second = step.max(out[0].1 + 60);
+        if previous < second {
+            out[1].1 = (out[0].1 + second) / 120 * 60;
+            out[2].1 = second;
+        } else {
+            out[1].1 = second;
+        }
+    } else if last.is_none() {
         out[1].1 = 600;
     }
     Ok(out)
@@ -105,6 +119,7 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         "rate" => {
             let rating = q["rating"].as_u64().unwrap_or(0);
             ensure!((1..=4).contains(&rating), "Invalid rating");
+            study::validate(db, q, now, limit, id)?;
             let (x, t) = options(db, id, now, ret, q)?[rating as usize - 1].clone();
             ensure!(db.execute("INSERT INTO reviews(card,at,rating,due,last,stability,difficulty,fast) SELECT id,?,?,due,last,stability,difficulty,fast FROM cards WHERE id=? AND revision=? AND due<=?",params![now,rating,id,q["revision"].as_i64(),now])?==1,"Card is no longer due");
             db.execute("UPDATE cards SET due=?,last=?,stability=?,difficulty=?,fast=?,revision=revision+1 WHERE id=?",params![now+t,now,x.memory.stability,x.memory.difficulty,x.memory.stability_fast,id])?;
@@ -124,34 +139,29 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
         _ => bail!("Unknown operation"),
     }
     let mut days = [0i64; 91];
-    let mut new_today = 0;
+    let (left, review_left) = study::allowances(db, q, now, limit)?;
     let mut ratings = [0; 4];
     let mut undo = 0;
-    let date = |t| {
-        chrono::DateTime::from_timestamp(t, 0)
-            .unwrap()
-            .with_timezone(&chrono::Local)
-            .date_naive()
-    };
-    let today = date(now);
+    let today = study::day(now)?;
     let mut stmt = db.prepare(
         "SELECT at,rating,last IS NULL,id,due IS NOT NULL FROM reviews WHERE at>=? ORDER BY id",
     )?;
     let mut rows = stmt.query([now - 92 * 86400])?;
     while let Some(r) = rows.next()? {
-        let age = (today - date(r.get(0)?)).num_days();
+        let age = (today - study::day(r.get(0)?)?).num_days();
         if (0..91).contains(&age) {
             days[90 - age as usize] += 1;
-            ratings[r.get::<_, usize>(1)? - 1] += 1;
+            let rating = r.get::<_, usize>(1)?;
+            ensure!((1..=4).contains(&rating), "Invalid rating in history");
+            ratings[rating - 1] += 1;
         }
         if age == 0 {
-            new_today += r.get::<_, i64>(2)?;
             if r.get(4)? {
                 undo = r.get(3)?;
             }
         }
     }
-    let mut out = json!({"focus":focus,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":(limit-new_today).max(0),"limit":limit,"retention":(ret*100.).round() as i32});
+    let mut out = json!({"focus":focus,"undo":undo,"days":days.as_slice(),"ratings":ratings,"left":left,"reviewLeft":review_left,"limit":limit,"retention":(ret*100.).round() as i32});
     query::fill(db, q, &mut out, now)?;
     if !report.is_null() {
         out["imported"] = report["inserted"].clone();

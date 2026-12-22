@@ -117,7 +117,7 @@ ApplicationWindow {
     function pending(id) {
         let row = id ? deckMap[id] : db;
         let counts = row && row.counts ? row.counts : [0, 0, 0];
-        return counts[1] + counts[2] + Math.min(counts[0], db.left);
+        return counts[1] + Math.min(counts[2], db.reviewLeft || 0) + Math.min(counts[0], db.left);
     }
     property var labels: ["Home", "Browse", "Statistics", "Settings", "Review"]
     function call(q) {
@@ -974,6 +974,12 @@ ApplicationWindow {
                             high: 999
                         }
                         Setting {
+                            keyName: "reviewLimit"
+                            caption: "Daily reviews · 0 unlimited"
+                            low: 0
+                            high: 9999
+                        }
+                        Setting {
                             keyName: "retention"
                             caption: "Desired retention"
                             low: 70
@@ -986,6 +992,21 @@ ApplicationWindow {
                             low: 1
                             high: 10
                             suffix: "min"
+                        }
+                        Setting {
+                            keyName: "step"
+                            caption: "Second step · 0 off"
+                            low: 0
+                            high: 120
+                            suffix: "min"
+                        }
+                        CheckBox {
+                            text: "Hide related cards until tomorrow"
+                            checked: !!db.bury
+                            onClicked: call({
+                                op: "settings",
+                                bury: checked
+                            })
                         }
                         Setting {
                             keyName: "maximum"

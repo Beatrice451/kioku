@@ -123,7 +123,7 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
         return Ok(());
     }
     let mut totals = HashMap::<i64, [i64; 4]>::new();
-    let mut st=db.prepare("SELECT deck,COUNT(*),COUNT(*) FILTER(WHERE due<=?1 AND last IS NULL),COUNT(*) FILTER(WHERE due<=?1 AND due-last<86400),COUNT(*) FILTER(WHERE due<=?1 AND due-last>=86400) FROM cards JOIN notes ON notes.id=cards.note GROUP BY deck")?;
+    let mut st=db.prepare("SELECT deck,COUNT(*),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND last IS NULL),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last<86400),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last>=86400) FROM cards JOIN notes ON notes.id=cards.note GROUP BY deck")?;
     let mut rows = st.query([now])?;
     let mut all = [0; 4];
     while let Some(r) = rows.next()? {
@@ -167,9 +167,20 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
     let tag = q["tag"].as_str().unwrap_or("");
     let term = q["search"].as_str().unwrap_or("").trim().to_lowercase();
     let left = out["left"].as_i64().unwrap_or(0);
-    let (notes,ready,new):(i64,i64,i64)=db.query_row(&format!("{TREE}SELECT COUNT(*) FILTER(WHERE c.reverse=0),COUNT(*) FILTER(WHERE due<=?4 AND last IS NOT NULL),COUNT(*) FILTER(WHERE due<=?4 AND last IS NULL){MATCH}"),params![deck,tag,term,now],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+    let review_left = out["reviewLeft"].as_i64().unwrap_or(0);
+    let (notes, learning, reviews, new): (i64, i64, i64, i64) = db.query_row(
+        &format!(
+            "{TREE}SELECT
+        COUNT(*) FILTER(WHERE c.reverse=0),
+        COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND due-last<86400),
+        COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND due-last>=86400),
+        COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND last IS NULL){MATCH}"
+        ),
+        params![deck, tag, term, now],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
     out["matches"] = json!(notes);
-    out["remaining"] = json!(ready + left.min(new));
+    out["remaining"] = json!(learning + review_left.min(reviews) + left.min(new));
     let query = format!("{TREE}{COLUMNS}{MATCH}");
     if view == "browse" {
         let offset = q["offset"]
@@ -205,9 +216,9 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
         out["cards"] = json!(cards(
             db,
             &format!(
-                "{query} AND c.due<=?4 AND (c.last IS NOT NULL OR ?5>0) ORDER BY c.id=?6 DESC, c.last IS NULL,c.due,c.id LIMIT 1"
+                "{query} AND c.due<=?4 AND c.id NOT IN hidden AND ((c.last IS NULL AND ?5>0) OR c.due-c.last<86400 OR (c.due-c.last>=86400 AND ?7>0)) ORDER BY c.id=?6 DESC, c.last IS NULL,c.due,c.id LIMIT 1"
             ),
-            params![deck, tag, term, now, left, focus],
+            params![deck, tag, term, now, left, focus, review_left],
             now
         )?);
     }

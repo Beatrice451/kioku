@@ -4,6 +4,7 @@ mod ipc;
 mod languages;
 mod media;
 mod query;
+mod study;
 mod table;
 mod theme;
 static DEMO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -82,10 +83,21 @@ fn run(q: &Value) -> Result<Value> {
         _ => {}
     }
     if q["op"] == "settings" {
-        for key in ["limit", "retention", "again", "maximum", "keep"] {
+        for key in [
+            "limit",
+            "retention",
+            "again",
+            "maximum",
+            "keep",
+            "reviewLimit",
+            "step",
+        ] {
             if let Some(n) = q[key].as_i64() {
                 cfg.insert(key.into(), n.into());
             }
+        }
+        if let Some(v) = q["bury"].as_bool() {
+            cfg.insert("bury".into(), v.into());
         }
         if let Some(v) = q["expanded"].as_bool() {
             cfg.insert("expanded".into(), v.into());
@@ -103,6 +115,9 @@ fn run(q: &Value) -> Result<Value> {
     if q["op"] == "settings" {
         input["op"] = json!("list");
     }
+    input["reviewLimit"] = json!(num("reviewLimit", 0).clamp(0, 9999));
+    input["step"] = json!(num("step", 0).clamp(0, 120));
+    input["bury"] = json!(cfg.get("bury").and_then(|v| v.as_bool()).unwrap_or(false));
     input["again"] = json!(again);
     input["maximum"] = json!(maximum);
     let audio = media::attach(&mut input, &data)?;
@@ -121,6 +136,9 @@ fn run(q: &Value) -> Result<Value> {
         return Err(e.into());
     }
     out["dataRoot"] = json!(data);
+    for key in ["reviewLimit", "step", "bury"] {
+        out[key] = input[key].clone();
+    }
     out["keep"] = json!(num("keep", 14).clamp(1, 365));
     out["again"] = json!(again);
     out["maximum"] = json!(maximum);
