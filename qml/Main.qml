@@ -1252,7 +1252,7 @@ ApplicationWindow {
                     }
                 }
                 T {
-                    text: "Kioku  0.1.0 alpha 3    ·    " + (db.demo ? "Demo collection" : "Local collection")
+                    text: "Kioku  0.1.0 beta 1    ·    " + (db.demo ? "Demo collection" : "Local collection")
                     color: dim
                     font.pixelSize: 13
                     Layout.alignment: Qt.AlignHCenter

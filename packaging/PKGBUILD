@@ -1,6 +1,6 @@
 # Local build from an unpacked checkout. Run makepkg -si in packaging.
 pkgname=kioku
-pkgver=0.1.0.alpha3
+pkgver=0.1.0.beta1
 pkgrel=1
 pkgdesc='Local spaced repetition with Japanese reading support'
 arch=('x86_64' 'aarch64')
