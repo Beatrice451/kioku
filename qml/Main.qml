@@ -56,7 +56,8 @@ ApplicationWindow {
     property bool revealed: false
     property var times: []
     property int done: 0
-    property bool modal: editor.opened || dialog.opened || jobs.visible || wizard.visible || restorePicker.visible || importPicker.visible
+    readonly property var bindings: db.shortcuts || []
+    property bool modal: keyDialog.visible || editor.opened || dialog.opened || jobs.visible || wizard.visible || restorePicker.visible || importPicker.visible
     property var today: db.days[90]
     property int requestId: 0
     property int offset: 0
@@ -200,6 +201,7 @@ ApplicationWindow {
         }
     }
     property bool reviewShot: false
+    readonly property bool keyboardTestReady: db.demo === true && initialPage === "keyboard" && page === 4 && queue.length > 0 && !loading
     function flip() {
         if (!revealed && queue.length && call({
             op: "preview",
@@ -293,6 +295,24 @@ ApplicationWindow {
         property color ink: fg
         property string tip: ""
         signal clicked
+        activeFocusOnTab: true
+        border.width: activeFocus ? 2 : 0
+        border.color: activeFocus && bg === lilac ? "#ffffff" : lilac
+        Accessible.role: Accessible.Button
+        Accessible.name: label || tip || icon
+        Accessible.onPressAction: clicked()
+        Keys.onReturnPressed: event => {
+            if (!event.isAutoRepeat)
+                clicked();
+        }
+        Keys.onEnterPressed: event => {
+            if (!event.isAutoRepeat)
+                clicked();
+        }
+        Keys.onSpacePressed: event => {
+            if (!event.isAutoRepeat)
+                clicked();
+        }
         implicitHeight: 42
         implicitWidth: Math.max(40, content.width + (label ? 34 : 14))
         radius: height / 2
@@ -1106,6 +1126,11 @@ ApplicationWindow {
                             Heading {
                                 text: "Study"
                             }
+                            B {
+                                label: "Review keys"
+                                bg: "#393346"
+                                onClicked: keyDialog.open()
+                            }
                         }
                         Setting {
                             keyName: "limit"
@@ -1245,19 +1270,19 @@ ApplicationWindow {
                     visible: !zen
                     icon: "edit"
                     enabled: queue.length > 0
-                    tip: "Edit   E"
+                    tip: "Edit   " + (bindings[6] || "")
                     onClicked: edit(card, 0)
                 }
                 B {
                     visible: !zen
                     icon: "undo"
                     enabled: done > 0
-                    tip: "Undo   Ctrl+Z"
+                    tip: "Undo   " + (bindings[5] || "")
                     onClicked: undo()
                 }
                 B {
                     icon: "zen"
-                    tip: "Zen   Z"
+                    tip: "Zen   " + (bindings[8] || "")
                     onClicked: zen = !zen
                 }
             }
@@ -1345,7 +1370,7 @@ ApplicationWindow {
                         B {
                             anchors.horizontalCenter: parent.horizontalCenter
                             visible: revealed && !!card.audio
-                            label: "Replay   R"
+                            label: "Replay   " + (bindings[7] || "")
                             onClicked: play()
                         }
                     }
@@ -1356,7 +1381,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: 36
                 visible: !revealed && queue.length > 0
-                label: "Show answer    ·    Space"
+                label: "Show answer    ·    " + (bindings[0] || "")
                 bg: lilac
                 ink: "#221e30"
                 onClicked: flip()
@@ -1376,7 +1401,7 @@ ApplicationWindow {
                             width: Math.min(158, (body.width - 30) / 4)
                             bg: ["#482d3b", "#473833", "#25413e", "#3d3454"][index]
                             ink: [tones[1], "#f6c593", tones[2], lilac][index]
-                            label: (body.width > 520 ? (index + 1) + "   " : "") + ["Again", "Hard", "Good", "Easy"][index]
+                            label: (body.width > 520 ? (bindings[index + 1] || "") + "   " : "") + ["Again", "Hard", "Good", "Easy"][index]
                             onClicked: rate(index + 1)
                         }
                         T {
@@ -1472,6 +1497,107 @@ ApplicationWindow {
         width: answer.width
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
+    }
+    Popup {
+        id: keyDialog
+        property var draft: []
+        property int capture: -1
+        anchors.centerIn: parent
+        width: Math.min(510, w.width - 30)
+        height: 422
+        modal: true
+        focus: true
+        onOpened: {
+            draft = bindings.slice();
+            capture = -1;
+            keyPanel.forceActiveFocus();
+        }
+        background: Box {
+            border.color: "#474052"
+        }
+        contentItem: ColumnLayout {
+            id: keyPanel
+            spacing: 10
+            Keys.onPressed: event => {
+                if (keyDialog.capture < 0)
+                    return;
+                let k = event.key;
+                event.accepted = true;
+                if (event.isAutoRepeat || (event.modifiers & ~Qt.ControlModifier))
+                    return;
+                let key = k === Qt.Key_Space ? "Space" : k === Qt.Key_Escape ? "Esc" : ((k >= Qt.Key_A && k <= Qt.Key_Z) || (k >= Qt.Key_0 && k <= Qt.Key_9)) ? String.fromCharCode(k) : "";
+                if (!key)
+                    return;
+                let changed = keyDialog.draft.slice();
+                changed[keyDialog.capture] = (event.modifiers & Qt.ControlModifier ? "Ctrl+" : "") + key;
+                keyDialog.capture = -1;
+                keyDialog.draft = changed;
+            }
+            Heading {
+                text: "Review keys"
+            }
+            T {
+                text: "Choose a key, then press A–Z, 0–9, Space or Esc. Ctrl is optional."
+                font.pixelSize: 13
+                color: dim
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+                columnSpacing: 24
+                Repeater {
+                    model: ["Reveal", "Again", "Hard", "Good", "Easy", "Undo", "Edit", "Replay", "Zen", "Home"]
+                    RowLayout {
+                        required property int index
+                        required property string modelData
+                        Layout.fillWidth: true
+                        T {
+                            text: modelData
+                            Layout.fillWidth: true
+                        }
+                        B {
+                            Layout.preferredWidth: 100
+                            label: keyDialog.capture === index ? "…" : keyDialog.draft[index] || ""
+                            bg: keyDialog.capture === index ? "#675887" : "#393346"
+                            onClicked: {
+                                keyDialog.capture = index;
+                                keyPanel.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                B {
+                    label: "Defaults"
+                    onClicked: {
+                        keyDialog.capture = -1;
+                        keyDialog.draft = db.defaultKeys.slice();
+                    }
+                }
+                Item {
+                    Layout.fillWidth: true
+                }
+                B {
+                    label: "Cancel"
+                    onClicked: keyDialog.close()
+                }
+                B {
+                    label: "Save"
+                    bg: lilac
+                    ink: "#221e30"
+                    enabled: keyDialog.capture < 0
+                    onClicked: if (call({
+                        op: "settings",
+                        shortcuts: keyDialog.draft
+                    }))
+                        keyDialog.close()
+                }
+            }
+        }
     }
     Popup {
         id: dialog
@@ -2173,6 +2299,26 @@ ApplicationWindow {
         onTriggered: toast.close()
     }
     Shortcut {
+        sequence: "Ctrl+F"
+        enabled: !modal && page !== 4
+        onActivated: {
+            if (page !== 1)
+                navigate(1);
+            search.forceActiveFocus();
+            search.selectAll();
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: !modal && (page === 0 || page === 1)
+        onActivated: start(selected, page === 1)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        enabled: !modal && page !== 4
+        onActivated: deckDialog(0)
+    }
+    Shortcut {
         sequence: "Ctrl+B"
         enabled: !modal
         onActivated: toggle()
@@ -2188,7 +2334,7 @@ ApplicationWindow {
         onActivated: editor.save()
     }
     Repeater {
-        model: ["Space", "1", "2", "3", "4", "Ctrl+Z", "E", "R", "Z", "Esc"]
+        model: bindings
         Item {
             required property int index
             required property string modelData
@@ -2230,6 +2376,15 @@ ApplicationWindow {
             fields.itemAt(2).text = "Today’s weather";
             fields.itemAt(3).text = "Сегодняшняя погода";
         }
+        if (initialPage === "keyboard") {
+            let custom = bindings.slice();
+            custom[3] = "G";
+            if (call({
+                op: "settings",
+                shortcuts: custom
+            }))
+                start(1);
+        }
         if (initialPage === "review") {
             start(1);
         }
@@ -2256,6 +2411,10 @@ ApplicationWindow {
                 op: "backup"
             }, "Creating backup");
         }
+        if (initialPage === "keys") {
+            page = 3;
+            keyDialog.open();
+        }
         if (initialPage === "settings")
             page = 3;
         if (initialPage === "tags") {
@@ -2268,6 +2427,13 @@ ApplicationWindow {
             navigate(1);
         if (initialPage === "smoke")
             Qt.callLater(function () {
+                let custom = bindings.slice();
+                custom[3] = "G";
+                if (!call({
+                    op: "settings",
+                    shortcuts: custom
+                }) || bindings[3] !== "G")
+                    throw Error("update shortcut");
                 if (pending(5) !== 20)
                     throw Error("nested deck count");
                 tagFilter = "genki";
@@ -2299,7 +2465,7 @@ ApplicationWindow {
                 fields.itemAt(2).text = "Snow";
                 editor.save();
                 start(d.id);
-                if (card.front !== "雪")
+                if (card.front !== "雪" || bindings[3] !== "G")
                     throw Error("editor");
                 flip();
                 rate(3);

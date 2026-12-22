@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=tests/keyboard.h");
     cxx_qt_build::CxxQtBuilder::new()
         .qt_module("Quick")
         .qt_module("Gui")

@@ -62,3 +62,5 @@ grep 'Active GUI ticks' "$work/load.log"
 grep KIOKU_LOAD_OK "$work/load.log"
 KIOKU_PAGE=wizard timeout 15 "$bin" --demo 2>"$work/import.log" || { tail -10 "$work/import.log"; exit 1; }
 grep KIOKU_IMPORT_OK "$work/import.log"
+KIOKU_PAGE=keyboard timeout 15 "$bin" --demo 2>"$work/keys.log" || { tail -12 "$work/keys.log"; exit 1; }
+grep KIOKU_KEYS_OK "$work/keys.log"

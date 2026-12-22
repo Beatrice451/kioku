@@ -4,6 +4,7 @@ mod ipc;
 mod languages;
 mod media;
 mod query;
+mod shortcuts;
 mod stats;
 mod study;
 mod table;
@@ -107,6 +108,12 @@ fn run(q: &Value) -> Result<Value> {
         if let Some(v) = q["expanded"].as_bool() {
             cfg.insert("expanded".into(), v.into());
         }
+        if let Some(keys) = q.get("shortcuts") {
+            cfg.insert(
+                "shortcuts".into(),
+                toml::Value::try_from(shortcuts::validate(keys)?)?,
+            );
+        }
         let temp = path.with_extension(format!("{}.tmp", std::process::id()));
         fs::write(&temp, toml::to_string(&cfg)?)?;
         fs::rename(temp, &path)?;
@@ -152,6 +159,12 @@ fn run(q: &Value) -> Result<Value> {
             .and_then(|x| x.as_bool())
             .unwrap_or(true)
     );
+    out["defaultKeys"] = json!(shortcuts::DEFAULTS);
+    out["shortcuts"] = cfg
+        .get("shortcuts")
+        .and_then(|v| shortcuts::validate(&json!(v)).ok())
+        .map(|v| json!(v))
+        .unwrap_or_else(|| json!(shortcuts::DEFAULTS));
     out["demo"] = json!(demo);
     out["theme"] = theme::colours();
     out["templates"] = serde_json::from_str(include_str!("templates.json"))?;

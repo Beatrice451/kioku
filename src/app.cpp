@@ -4,6 +4,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QTimer>
+#include "../tests/keyboard.h"
 
 int launch() {
     int argc = 1;
@@ -17,6 +18,7 @@ int launch() {
     engine.load(QUrl("qrc:/qml/Main.qml"));
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (qEnvironmentVariable("KIOKU_PAGE") == "keyboard") testKeyboard(window);
     const auto path = qEnvironmentVariable("KIOKU_SCREENSHOT");
     if(!path.isEmpty()) QTimer::singleShot(850,window,[=]{
         QCoreApplication::exit(window->grabWindow().save(path) ? 0 : 2);
