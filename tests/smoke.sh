@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES="qml.debug=true"
 bin=${1:-target/debug/kioku}
 work=$(mktemp -d)
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -rf -- "$work"' EXIT
@@ -67,6 +68,31 @@ KIOKU_PAGE=keyboard timeout 15 "$bin" --demo 2>"$work/keys.log" || { tail -12 "$
 grep KIOKU_KEYS_OK "$work/keys.log"
 printf '%s\n' '{"colours":{"surface":"111111","primary":"ddeeff"}}' >"$work/palette.json"
 KIOKU_SCHEME="$work/palette.json" "$bin" --demo palette | grep -q '"primary":"#ddeeff"'
+# Observe the actual animated window background without modifying the desktop scheme.
+scheme="$work/live.json"
+printf '%s\n' '{"surface":"111111"}' >"$scheme"
+KIOKU_SCHEME="$scheme" KIOKU_PAGE=palette-test "$bin" --demo 2>"$work/live.log" &
+pid=$!
+wait_for_colour() {
+    for i in {1..150}; do
+        if grep -Fq "$1" "$work/live.log"; then return 0; fi
+        sleep 0.03
+    done
+    cat "$work/live.log" >&2
+    return 1
+}
+wait_for_colour 'KIOKU_PALETTE_READY #111111'
+printf '%s\n' '{"mode":"light","colours":{"surface":"fffaff","onSurface":"53251b"}}' >"$scheme.new"
+mv "$scheme.new" "$scheme"
+wait_for_colour 'KIOKU_FRAME #fffaff'
+test "$(grep -c KIOKU_FRAME "$work/live.log")" -gt 1
+printf '{' >"$scheme"
+sleep 0.2
+grep KIOKU_FRAME "$work/live.log" | tail -1 | grep -q '#fffaff'
+printf '%s\n' '{"surface":"151515"}' >"$scheme"
+wait_for_colour 'KIOKU_FRAME #151515'
+kill "$pid"; wait "$pid" || true; unset pid
+echo KIOKU_PALETTE_OK
 export XDG_DATA_HOME="$work/example" KIOKU_NO_DAEMON=1
 "$bin" deck Genki >/dev/null
 "$bin" import 1 examples.tsv >/dev/null

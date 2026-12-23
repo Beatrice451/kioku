@@ -13,8 +13,45 @@ ApplicationWindow {
     minimumWidth: 520
     minimumHeight: 520
     title: db.demo ? "Kioku — Demo" : "Kioku"
-    readonly property var theme: db.theme || ({})
-    color: theme.surface || "#121116"
+    readonly property var theme: JSON.parse(backend.schemeJson || "{}")
+    component ThemeFade: ColorAnimation {
+        duration: 300
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.34, 0.88, 0.34, 1, 1, 1]
+    }
+    readonly property color targetSurface: theme.surface || "#121116"
+    readonly property bool lightMode: targetSurface.hslLightness > 0.5
+    property color surfaceColor: targetSurface
+    Behavior on surfaceColor { ThemeFade {} }
+    property color panel: theme.surfaceContainer || "#201f27"
+    Behavior on panel { ThemeFade {} }
+    property color railColor: theme.surfaceContainerLow || "#1a191f"
+    Behavior on railColor { ThemeFade {} }
+    property color inputColor: theme.surfaceContainerLowest || "#16151c"
+    Behavior on inputColor { ThemeFade {} }
+    property color raisedColor: theme.surfaceContainerHigh || "#302a40"
+    Behavior on raisedColor { ThemeFade {} }
+    property color controlColor: theme.surfaceContainerHighest || "#34303e"
+    Behavior on controlColor { ThemeFade {} }
+    property color fg: theme.onSurface || "#eeeaf5"
+    Behavior on fg { ThemeFade {} }
+    property color dim: theme.onSurfaceVariant || "#aaa5b8"
+    Behavior on dim { ThemeFade {} }
+    property color accentColor: theme.primary || "#c7b9fc"
+    Behavior on accentColor { ThemeFade {} }
+    property color onAccent: theme.onPrimary || "#271f3e"
+    Behavior on onAccent { ThemeFade {} }
+    property color selectionColor: theme.primaryContainer || "#403653"
+    Behavior on selectionColor { ThemeFade {} }
+    property color selectionInk: theme.onPrimaryContainer || "#eeeaf5"
+    Behavior on selectionInk { ThemeFade {} }
+    property color edgeColor: theme.outlineVariant || "#474052"
+    Behavior on edgeColor { ThemeFade {} }
+
+    function activityColor(n) {
+        return Qt.tint(controlColor, Qt.alpha(accentColor, Math.min(1, n / 30)));
+    }
+    color: w.surfaceColor
     FontLoader {
         id: face
         source: "../fonts/Manrope.ttf"
@@ -26,16 +63,26 @@ ApplicationWindow {
     palette.window: panel
     palette.text: fg
     palette.windowText: fg
-    palette.base: "#17151f"
-    palette.button: "#34303e"
+    palette.base: w.inputColor
+    palette.button: w.controlColor
     palette.buttonText: fg
-    palette.highlight: "#51436a"
-    palette.highlightedText: fg
-    readonly property color fg: theme.onSurface || "#eeeaf5"
-    readonly property color dim: theme.onSurfaceVariant || "#aaa5b8"
-    readonly property color lilac: theme.primary || "#c7b9fc"
-    readonly property color panel: theme.surfaceContainer || "#201f27"
-    readonly property var tones: ["#aabffe", "#efb1c6", "#99d8c6"]
+    palette.highlight: w.selectionColor
+    palette.highlightedText: w.selectionInk
+    property color newTone: lightMode ? "#294d85" : "#aabffe"
+    property color learnTone: lightMode ? "#86264c" : "#efb1c6"
+    property color reviewTone: lightMode ? "#095946" : "#99d8c6"
+    property color hardTone: lightMode ? "#79420b" : "#f6c593"
+    property color easyTone: lightMode ? "#543988" : "#c7b9fc"
+    Behavior on newTone { ThemeFade {} }
+    Behavior on learnTone { ThemeFade {} }
+    Behavior on reviewTone { ThemeFade {} }
+    Behavior on hardTone { ThemeFade {} }
+    Behavior on easyTone { ThemeFade {} }
+    readonly property var tones: [newTone, learnTone, reviewTone]
+    readonly property var ratingTones: [learnTone, hardTone, reviewTone, easyTone]
+    function toneBackground(tone) {
+        return Qt.tint(panel, Qt.alpha(tone, 0.14));
+    }
     property var db: ({
             cards: [],
             decks: [],
@@ -297,7 +344,7 @@ ApplicationWindow {
         signal clicked
         activeFocusOnTab: true
         border.width: activeFocus ? 2 : 0
-        border.color: activeFocus && bg === lilac ? "#ffffff" : lilac
+        border.color: activeFocus && bg === w.accentColor ? fg : w.accentColor
         Accessible.role: Accessible.Button
         Accessible.name: label || tip || icon
         Accessible.onPressAction: clicked()
@@ -316,7 +363,7 @@ ApplicationWindow {
         implicitHeight: 42
         implicitWidth: Math.max(40, content.width + (label ? 34 : 14))
         radius: height / 2
-        color: mouse.containsMouse && enabled ? Qt.lighter(bg.a ? bg : panel, 1.23) : bg
+        color: mouse.containsMouse && enabled ? Qt.tint(bg.a ? bg : panel, Qt.alpha(ink, 0.08)) : bg
         opacity: enabled ? 1 : .4
         Row {
             id: content
@@ -356,8 +403,8 @@ ApplicationWindow {
         selectByMouse: true
         background: Rectangle {
             radius: 12
-            color: "#16151c"
-            border.color: parent.activeFocus ? lilac : "#38353f"
+            color: w.inputColor
+            border.color: parent.activeFocus ? w.accentColor : w.edgeColor
         }
     }
     component Box: Rectangle {
@@ -372,7 +419,7 @@ ApplicationWindow {
         required property int index
         width: rail.width - 24
         height: 48
-        bg: page === index ? "#403653" : "transparent"
+        bg: page === index ? w.selectionColor : "transparent"
         property bool full: rail.width > 170
         tip: full ? "" : labels[index]
         Row {
@@ -381,12 +428,12 @@ ApplicationWindow {
             spacing: 16
             Glyph {
                 icon: ["home", "browse", "stats", "settings"][index]
-                ink: page === index ? lilac : dim
+                ink: page === index ? w.selectionInk : dim
             }
             T {
                 visible: full
                 text: labels[index]
-                color: page === index ? lilac : dim
+                color: page === index ? w.selectionInk : dim
                 weight: 625
             }
         }
@@ -406,8 +453,9 @@ ApplicationWindow {
         z: 5
         visible: !(page === 4 && zen)
         height: parent.height
-        width: expanded || (!wide && narrowMenu) ? 208 : 78
-        color: theme.surfaceContainerLow || "#1a191f"
+        readonly property int expandedWidth: Math.max(208, Math.min(360, Math.round(w.width * 0.17)))
+        width: expanded || (!wide && narrowMenu) ? expandedWidth : 78
+        color: w.railColor
         Behavior on width {
             NumberAnimation {
                 duration: 180
@@ -429,7 +477,7 @@ ApplicationWindow {
             Glyph {
                 icon: "cards"
                 width: 28
-                ink: lilac
+                ink: w.accentColor
             }
             T {
                 text: "Kioku"
@@ -454,8 +502,8 @@ ApplicationWindow {
             tip: "Add note   Ctrl+N"
             width: rail.width - 32
             height: 46
-            bg: lilac
-            ink: "#2b2043"
+            bg: w.accentColor
+            ink: w.onAccent
             onClicked: edit({}, selected)
         }
         Nav {
@@ -518,12 +566,9 @@ ApplicationWindow {
                 Layout.maximumHeight: Math.min(240, w.height * .31)
                 Layout.preferredHeight: Math.min(240, Math.round(w.height * .31))
                 spacing: 18
-                Item {
+                Box {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Scene {
-                        anchors.fill: parent
-                    }
                     Column {
                         x: 26
                         anchors.verticalCenter: parent.verticalCenter
@@ -531,7 +576,7 @@ ApplicationWindow {
                         T {
                             text: "Today’s review"
                             font.pixelSize: 16
-                            color: "#e2dbfc"
+                            color: w.accentColor
                             weight: 625
                         }
                         T {
@@ -541,7 +586,7 @@ ApplicationWindow {
                         }
                         T {
                             text: today + " answers today"
-                            color: "#cec5df"
+                            color: dim
                             font.pixelSize: 14
                         }
                         Item {
@@ -551,8 +596,8 @@ ApplicationWindow {
                         B {
                             label: db.total ? (pending(0) ? "Start review" : "All caught up") : "Add a note"
                             icon: "go"
-                            bg: lilac
-                            ink: "#271f3e"
+                            bg: w.accentColor
+                            ink: w.onAccent
                             enabled: !db.total || pending(0) > 0
                             onClicked: db.total ? start(0) : edit({}, 0)
                         }
@@ -592,7 +637,7 @@ ApplicationWindow {
                                     width: Math.min(24, parent.width * .56)
                                     height: Math.max(3, (parent.height - 52) * count / Math.max(1, ...db.days.slice(-7)))
                                     radius: 8
-                                    color: index === 6 ? "#edb3ca" : "#afa0e4"
+                                    color: index === 6 ? w.learnTone : w.accentColor
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     y: parent.height - height - 28
                                     T {
@@ -627,8 +672,8 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "plus"
                     label: "New deck"
-                    ink: lilac
-                    bg: "#302a40"
+                    ink: w.accentColor
+                    bg: w.raisedColor
                     height: 36
                     onClicked: deckDialog(0)
                 }
@@ -680,12 +725,12 @@ ApplicationWindow {
                         property int inset: Math.min(modelData.ancestors.length * 24, Math.max(0, width - 216 - deckTable.cell * 3))
                         width: ListView.view.width
                         height: Math.min(76, Math.max(52, ListView.view.height / Math.min(5, Math.max(4, ListView.view.count))))
-                        color: hover.containsMouse ? "#2a2833" : "transparent"
+                        color: hover.containsMouse ? w.raisedColor : "transparent"
                         Rectangle {
                             height: 1
                             width: parent.width - 44
                             x: 22
-                            color: "#302e38"
+                            color: w.raisedColor
                         }
                         MouseArea {
                             id: hover
@@ -706,8 +751,8 @@ ApplicationWindow {
                             label: folded.includes(modelData.id) ? "▶" : "▼"
                             width: 40
                             height: 40
-                            bg: "#38314e"
-                            ink: lilac
+                            bg: w.raisedColor
+                            ink: w.accentColor
                             tip: "Toggle subdecks"
                             onClicked: folded = folded.includes(modelData.id) ? folded.filter(i => i !== modelData.id) : folded.concat([modelData.id])
                         }
@@ -718,7 +763,7 @@ ApplicationWindow {
                             height: 40
                             radius: 14
                             anchors.verticalCenter: parent.verticalCenter
-                            color: ["#41354e", "#2d3b51", "#29413e", "#483340"][index % 4]
+                            color: w.toneBackground([w.accentColor, tones[0], tones[2], tones[1]][index % 4])
                             T {
                                 anchors.centerIn: parent
                                 text: ({
@@ -729,7 +774,7 @@ ApplicationWindow {
                                     })[modelData.name] || modelData.name[0].toUpperCase()
                                 font.family: "Noto Sans CJK JP"
                                 font.pixelSize: 20
-                                color: [lilac, tones[0], tones[2], tones[1]][index % 4]
+                                color: [w.accentColor, tones[0], tones[2], tones[1]][index % 4]
                             }
                         }
                         T {
@@ -831,8 +876,8 @@ ApplicationWindow {
                     property int dueCount: remaining
                     label: "Review " + dueCount + " due"
                     icon: "go"
-                    ink: lilac
-                    bg: "#302a40"
+                    ink: w.accentColor
+                    bg: w.raisedColor
                     enabled: !loading && dueCount > 0
                     onClicked: start(selected, true)
                 }
@@ -888,7 +933,7 @@ ApplicationWindow {
                         }
                         B {
                             icon: "edit"
-                            ink: lilac
+                            ink: w.accentColor
                             onClicked: edit(modelData, 0)
                         }
                     }
@@ -951,7 +996,7 @@ ApplicationWindow {
                                 }
                                 Heading {
                                     font.pixelSize: statContent.width > 580 ? 25 : 19
-                                    color: [lilac, tones[2], tones[1]][index]
+                                    color: [w.accentColor, tones[2], tones[1]][index]
                                     text: [statContent.count, db.timed ? Math.floor(db.elapsed / 60000) + "m " + Math.floor(db.elapsed / 1000 % 60) + "s" : "—", db.timed ? (db.elapsed / db.timed / 1000).toFixed(1) + " s" : "—"][index]
                                 }
                             }
@@ -997,7 +1042,7 @@ ApplicationWindow {
                                     width: Math.min(22, Math.floor((heatmap.parent.width - 108) / 13))
                                     height: width
                                     radius: 5
-                                    color: n ? Qt.tint("#403652", Qt.rgba(.78, .7, 1, Math.min(1, n / 30))) : "#33313d"
+                                    color: w.activityColor(n)
                                     MouseArea {
                                         anchors.fill: parent
                                         hoverEnabled: true
@@ -1022,12 +1067,12 @@ ApplicationWindow {
                                 font.pixelSize: 12
                             }
                             Repeater {
-                                model: ["#33313d", "#52496e", "#8776b3", "#c7b9fc"]
+                                model: [0, 5, 15, 30]
                                 Rectangle {
                                     width: 14
                                     height: 14
                                     radius: 4
-                                    color: modelData
+                                    color: w.activityColor(modelData)
                                 }
                             }
                             T {
@@ -1073,12 +1118,12 @@ ApplicationWindow {
                                         width: parent.width
                                         height: 7
                                         radius: 4
-                                        color: "#34303e"
+                                        color: w.controlColor
                                         Rectangle {
                                             height: 7
                                             radius: 4
                                             width: parent.width * portion
-                                            color: [tones[1], "#f6c593", tones[2], lilac][index]
+                                            color: w.ratingTones[index]
                                         }
                                     }
                                 }
@@ -1120,7 +1165,7 @@ ApplicationWindow {
                             spacing: 12
                             Glyph {
                                 icon: "clock"
-                                ink: lilac
+                                ink: w.accentColor
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Heading {
@@ -1128,7 +1173,7 @@ ApplicationWindow {
                             }
                             B {
                                 label: "Review keys"
-                                bg: "#393346"
+                                bg: w.controlColor
                                 onClicked: keyDialog.open()
                             }
                         }
@@ -1194,7 +1239,7 @@ ApplicationWindow {
                             spacing: 12
                             Glyph {
                                 icon: "cards"
-                                ink: lilac
+                                ink: w.accentColor
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Heading {
@@ -1219,16 +1264,16 @@ ApplicationWindow {
                             spacing: 10
                             B {
                                 label: "Full backup"
-                                bg: lilac
-                                ink: "#231e35"
+                                bg: w.accentColor
+                                ink: w.onAccent
                                 onClicked: jobs.run({
                                     op: "backup"
                                 }, "Creating backup")
                             }
                             B {
                                 label: "Restore…"
-                                ink: lilac
-                                bg: "#34303e"
+                                ink: w.accentColor
+                                bg: w.controlColor
                                 onClicked: {
                                     restorePicker.currentFolder = fileUrl(db.dataRoot + "/backups");
                                     restorePicker.open();
@@ -1236,16 +1281,16 @@ ApplicationWindow {
                             }
                             B {
                                 label: "Check audio"
-                                ink: lilac
-                                bg: "#34303e"
+                                ink: w.accentColor
+                                bg: w.controlColor
                                 onClicked: jobs.run({
                                     op: "audit"
                                 }, "Checking audio")
                             }
                             B {
                                 label: "Import…"
-                                ink: lilac
-                                bg: "#34303e"
+                                ink: w.accentColor
+                                bg: w.controlColor
                                 onClicked: openImport()
                             }
                         }
@@ -1343,7 +1388,7 @@ ApplicationWindow {
                                     width: answer.width
                                     visible: modelData === "expression"
                                     ink: fg
-                                    accent: lilac
+                                    accent: w.accentColor
                                     size: base.length > 12 ? 30 : card.kind === "Kanji" ? 72 : 54
                                     base: card.front || ""
                                     reading: revealed ? card.reading || "" : ""
@@ -1352,7 +1397,7 @@ ApplicationWindow {
                                     visible: modelData === "divider"
                                     width: 120
                                     height: 1
-                                    color: "#504a5c"
+                                    color: w.edgeColor
                                     anchors.horizontalCenter: parent.horizontalCenter
                                 }
                                 Line {
@@ -1362,7 +1407,7 @@ ApplicationWindow {
                                                 onyomi: "音  ",
                                                 kunyomi: "訓  "
                                             })[modelData] || "") + (card[modelData] || "")
-                                    color: modelData === "meaning" ? fg : ["pitch", "onyomi", "kunyomi"].includes(modelData) ? lilac : dim
+                                    color: modelData === "meaning" ? fg : ["pitch", "onyomi", "kunyomi"].includes(modelData) ? w.accentColor : dim
                                     font.pixelSize: modelData === "meaning" ? card.reverse ? 30 : 24 : 18
                                 }
                             }
@@ -1382,8 +1427,8 @@ ApplicationWindow {
                 anchors.bottomMargin: 36
                 visible: !revealed && queue.length > 0
                 label: "Show answer    ·    " + (bindings[0] || "")
-                bg: lilac
-                ink: "#221e30"
+                bg: w.accentColor
+                ink: w.onAccent
                 onClicked: flip()
             }
             Row {
@@ -1399,8 +1444,8 @@ ApplicationWindow {
                         spacing: 6
                         B {
                             width: Math.min(158, (body.width - 30) / 4)
-                            bg: ["#482d3b", "#473833", "#25413e", "#3d3454"][index]
-                            ink: [tones[1], "#f6c593", tones[2], lilac][index]
+                            bg: w.toneBackground(w.ratingTones[index])
+                            ink: w.ratingTones[index]
                             label: (body.width > 520 ? (bindings[index + 1] || "") + "   " : "") + ["Again", "Hard", "Good", "Easy"][index]
                             onClicked: rate(index + 1)
                         }
@@ -1442,13 +1487,13 @@ ApplicationWindow {
             implicitWidth: setting.suffix ? 180 : 158
             implicitHeight: 38
             radius: 19
-            color: "#302c3b"
+            color: w.raisedColor
             RowLayout {
                 anchors.fill: parent
                 spacing: 0
                 B {
                     label: "−"
-                    ink: lilac
+                    ink: w.accentColor
                     implicitWidth: 38
                     implicitHeight: 38
                     enabled: setting.amount > setting.low
@@ -1484,7 +1529,7 @@ ApplicationWindow {
                 }
                 B {
                     icon: "plus"
-                    ink: lilac
+                    ink: w.accentColor
                     implicitWidth: 38
                     implicitHeight: 38
                     enabled: setting.amount < setting.high
@@ -1503,8 +1548,9 @@ ApplicationWindow {
         property var draft: []
         property int capture: -1
         anchors.centerIn: parent
-        width: Math.min(510, w.width - 30)
-        height: 422
+        width: Math.min(540, w.width - 48)
+        padding: 24
+        height: keyPanel.implicitHeight + topPadding + bottomPadding
         modal: true
         focus: true
         onOpened: {
@@ -1513,11 +1559,11 @@ ApplicationWindow {
             keyPanel.forceActiveFocus();
         }
         background: Box {
-            border.color: "#474052"
+            border.color: w.edgeColor
         }
         contentItem: ColumnLayout {
             id: keyPanel
-            spacing: 10
+            spacing: 16
             Keys.onPressed: event => {
                 if (keyDialog.capture < 0)
                     return;
@@ -1560,7 +1606,8 @@ ApplicationWindow {
                         B {
                             Layout.preferredWidth: 100
                             label: keyDialog.capture === index ? "…" : keyDialog.draft[index] || ""
-                            bg: keyDialog.capture === index ? "#675887" : "#393346"
+                            ink: keyDialog.capture === index ? w.selectionInk : fg
+                            bg: keyDialog.capture === index ? w.selectionColor : w.controlColor
                             onClicked: {
                                 keyDialog.capture = index;
                                 keyPanel.forceActiveFocus();
@@ -1587,8 +1634,8 @@ ApplicationWindow {
                 }
                 B {
                     label: "Save"
-                    bg: lilac
-                    ink: "#221e30"
+                    bg: w.accentColor
+                    ink: w.onAccent
                     enabled: keyDialog.capture < 0
                     onClicked: if (call({
                         op: "settings",
@@ -1609,7 +1656,7 @@ ApplicationWindow {
         height: 305
         padding: 4
         background: Box {
-            border.color: "#474052"
+            border.color: w.edgeColor
         }
         ColumnLayout {
             anchors.fill: parent
@@ -1663,8 +1710,8 @@ ApplicationWindow {
                 B {
                     id: saveDeck
                     label: "Save"
-                    bg: lilac
-                    ink: "#251b32"
+                    bg: w.accentColor
+                    ink: w.onAccent
                     onClicked: {
                         let first = !db.decks.length;
                         if (call({
@@ -1698,7 +1745,7 @@ ApplicationWindow {
         width: Math.min(w.width - 42, 720)
         height: Math.min(w.height - 42, 712)
         background: Box {
-            border.color: "#494158"
+            border.color: w.edgeColor
         }
         function begin(file, deck = 0) {
             path = file;
@@ -1839,7 +1886,7 @@ ApplicationWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: sample.implicitHeight + 28
-                        color: "#19181f"
+                        color: w.inputColor
                         radius: 16
                         ColumnLayout {
                             id: sample
@@ -1847,7 +1894,7 @@ ApplicationWindow {
                             anchors.margins: 14
                             spacing: 8
                             T {
-                                color: wizard.issue || wizard.report.invalid ? tones[1] : lilac
+                                color: wizard.issue || wizard.report.invalid ? tones[1] : w.accentColor
                                 Layout.fillWidth: true
                                 wrapMode: Text.Wrap
                                 text: wizard.busy ? "Checking rows…" : wizard.issue ? wizard.issue : !wizard.report.mapped ? "Choose different columns for prompt and meaning." : wizard.report.invalid ? wizard.report.invalid + " incomplete rows. Fix the source file before importing." : wizard.report.total + " rows   ·   " + wizard.report.duplicates + (wizard.report.duplicates === 1 ? " duplicate prompt" : " duplicate prompts")
@@ -1902,8 +1949,8 @@ ApplicationWindow {
                 }
                 B {
                     label: "Import " + wizard.planned + (wizard.planned === 1 ? " note" : " notes")
-                    bg: lilac
-                    ink: "#251b32"
+                    bg: w.accentColor
+                    ink: w.onAccent
                     enabled: !wizard.busy && !wizard.issue && wizard.planned > 0 && !wizard.report.invalid
                     onClicked: wizard.commit()
                 }
@@ -1954,7 +2001,7 @@ ApplicationWindow {
         focus: true
         closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
         background: Box {
-            border.color: "#443f52"
+            border.color: w.edgeColor
         }
         function show(head, body, mode = "") {
             titleText = head;
@@ -2043,15 +2090,15 @@ ApplicationWindow {
                 B {
                     visible: !jobs.busy
                     label: jobs.action ? "Cancel" : "Done"
-                    ink: lilac
-                    bg: "#34303e"
+                    ink: w.accentColor
+                    bg: w.controlColor
                     onClicked: jobs.close()
                 }
                 B {
                     visible: !!jobs.action
                     label: "Restore"
                     bg: tones[1]
-                    ink: "#241d31"
+                    ink: w.onAccent
                     onClicked: jobs.run({
                         op: "restore",
                         path: jobs.path,
@@ -2141,7 +2188,7 @@ ApplicationWindow {
                         width: parent.width
                         height: Math.max(126, children[0].implicitHeight + 20)
                         radius: 18
-                        color: "#302a40"
+                        color: w.raisedColor
                         Column {
                             width: parent.width - 30
                             anchors.centerIn: parent
@@ -2149,7 +2196,7 @@ ApplicationWindow {
                             Ruby {
                                 width: parent.width
                                 ink: fg
-                                accent: lilac
+                                accent: w.accentColor
                                 size: base.length > 12 ? 17 : 27
                                 base: fields.count === editor.keys.length ? fields.itemAt(0).text : ""
                                 reading: fields.count === editor.keys.length ? fields.itemAt(1).text : ""
@@ -2185,7 +2232,7 @@ ApplicationWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: index === 10
                                 label: "Choose"
-                                ink: lilac
+                                ink: w.accentColor
                                 onClicked: picker.open()
                             }
                             property string caption: ["Prompt *", "Reading", "Meaning *", "Russian", "On’yomi", "Kun’yomi", "Example", "Translation", "Tags", "Pitch", "Audio"][index]
@@ -2193,7 +2240,7 @@ ApplicationWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 x: 14
                                 text: parent.caption
-                                color: lilac
+                                color: w.accentColor
                                 font.pixelSize: 13
                             }
                             placeholderText: ["日本語", "にほんご", "English or primary meaning", "Японский язык", "ニチ・ジツ", "ひ・か", "Sentence or explanation", "Example translation", "genki/01", "Accent number", "Absolute file path"][index]
@@ -2210,8 +2257,8 @@ ApplicationWindow {
                         spacing: 12
                         B {
                             label: "Audio library"
-                            bg: "#34303e"
-                            ink: lilac
+                            bg: w.controlColor
+                            ink: w.accentColor
                             onClicked: {
                                 picker.currentFolder = fileUrl(db.dataRoot + "/media");
                                 picker.open();
@@ -2254,8 +2301,8 @@ ApplicationWindow {
                 }
                 B {
                     label: "Save note"
-                    bg: lilac
-                    ink: "#241d31"
+                    bg: w.accentColor
+                    ink: w.onAccent
                     onClicked: editor.save()
                 }
             }
@@ -2264,7 +2311,7 @@ ApplicationWindow {
     component Pick: ComboBox {
         implicitHeight: 44
         background: Rectangle {
-            color: "#34303e"
+            color: w.controlColor
             radius: 12
         }
         contentItem: T {
@@ -2278,18 +2325,20 @@ ApplicationWindow {
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             text: "⌄"
-            color: lilac
+            color: w.accentColor
         }
     }
     Popup {
         id: toast
+        padding: 20
         anchors.centerIn: parent
         width: Math.min(420, w.width - 40)
         background: Box {
-            color: "#55435b"
+            color: w.selectionColor
         }
         contentItem: T {
             id: msg
+            color: w.selectionInk
             wrapMode: Text.Wrap
         }
     }
@@ -2369,6 +2418,15 @@ ApplicationWindow {
     function demoView() {
         if (!db.demo)
             return;
+        if (initialPage === "palette-test") {
+            surfaceColorChanged.connect(() => console.log("KIOKU_FRAME", String(surfaceColor)));
+            console.log("KIOKU_PALETTE_READY", String(surfaceColor));
+        }
+        if (initialPage === "sidebar") {
+            width = 2560;
+            height = 1440;
+            toggle();
+        }
         if (initialPage === "ruby") {
             edit({}, 1);
             fields.itemAt(0).text = "今日の天気";
@@ -2411,7 +2469,11 @@ ApplicationWindow {
                 op: "backup"
             }, "Creating backup");
         }
-        if (initialPage === "keys") {
+        if (initialPage === "keys-small") {
+            width = minimumWidth;
+            height = minimumHeight;
+        }
+        if (initialPage === "keys" || initialPage === "keys-small") {
             page = 3;
             keyDialog.open();
         }

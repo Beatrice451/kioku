@@ -6,11 +6,15 @@ mod ffi {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
         include!("kioku/src/app.h");
-        fn launch() -> i32;
+        fn launch(path: &QString) -> i32;
     }
     extern "RustQt" {
         #[qobject]
+        #[qproperty(QString, scheme_json, cxx_name = "schemeJson")]
         type Backend = super::BackendRust;
+        #[qinvokable]
+        #[cxx_name = "reloadPalette"]
+        fn reload_palette(self: Pin<&mut Backend>);
         #[qinvokable]
         fn request(self: &Backend, input: &QString) -> QString;
         #[qinvokable]
@@ -21,7 +25,9 @@ mod ffi {
     impl cxx_qt::Threading for Backend {}
 }
 #[derive(Default)]
-pub struct BackendRust;
+pub struct BackendRust {
+    scheme_json: QString,
+}
 impl ffi::Backend {
     fn submit(&self, token: i32, input: &QString) {
         let qt = self.qt_thread();
@@ -32,10 +38,18 @@ impl ffi::Backend {
                 qt.queue(move |backend| backend.completed(token, QString::from(result.as_str())));
         });
     }
+    fn reload_palette(self: std::pin::Pin<&mut Self>) {
+        let data = crate::theme::colours();
+        // Keep the last good palette through partial writes.
+        if data != serde_json::json!({}) {
+            self.set_scheme_json(QString::from(data.to_string().as_str()));
+        }
+    }
     fn request(&self, input: &QString) -> QString {
         QString::from(&crate::handle(&input.to_string())[..])
     }
 }
 pub fn run() -> i32 {
-    ffi::launch()
+    let path = crate::theme::scheme_path().unwrap_or_default();
+    ffi::launch(&QString::from(path.to_string_lossy().as_ref()))
 }

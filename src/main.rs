@@ -157,7 +157,7 @@ fn run(q: &Value) -> Result<Value> {
     out["expanded"] = json!(
         cfg.get("expanded")
             .and_then(|x| x.as_bool())
-            .unwrap_or(true)
+            .unwrap_or(false)
     );
     out["defaultKeys"] = json!(shortcuts::DEFAULTS);
     out["shortcuts"] = cfg
@@ -166,7 +166,6 @@ fn run(q: &Value) -> Result<Value> {
         .map(|v| json!(v))
         .unwrap_or_else(|| json!(shortcuts::DEFAULTS));
     out["demo"] = json!(demo);
-    out["theme"] = theme::colours();
     out["templates"] = serde_json::from_str(include_str!("templates.json"))?;
     Ok(out)
 }
