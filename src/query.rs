@@ -5,15 +5,18 @@ use rusqlite::functions::FunctionFlags;
 use std::collections::{BTreeSet, HashMap};
 
 const PAGE: i64 = 40;
-const COLUMNS: &str = "SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind,n.ru,n.translation,n.onyomi,n.kunyomi";
+const COLUMNS: &str = "SELECT c.id,n.id,n.deck,c.reverse,c.due,c.last,c.revision,n.front,n.reading,n.meaning,n.extra,n.tags,n.audio,n.pitch,n.kind,n.ru,n.translation,n.onyomi,n.kunyomi,n.custom,EXISTS(SELECT 1 FROM cards sibling WHERE sibling.note=n.id AND sibling.reverse=1),(SELECT json_group_array(json_object('slot',s.reverse,'paused',s.suspended,'revision',s.revision)) FROM cards s WHERE s.note=n.id AND s.active=1),(SELECT media FROM anki_imports WHERE note=n.id)";
 const FROM: &str = " FROM cards c JOIN notes n ON n.id=c.note";
 const ORDER: &str = " ORDER BY c.last IS NULL,c.due,c.id";
 const TREE: &str = "WITH RECURSIVE branch(id) AS (SELECT ?1 UNION SELECT decks.id FROM decks JOIN branch ON decks.parent=branch.id) ";
-const MATCH:&str=" FROM cards c JOIN notes n ON c.note=n.id JOIN decks d ON d.id=n.deck WHERE (?1=0 OR n.deck IN branch)
- AND (?2='' OR tagged(n.tags,?2)) AND (?3='' OR contains_text(n.front||' '||plain_reading(n.reading)||' '||n.meaning||' '||n.tags||' '||n.extra||' '||n.ru||' '||n.translation||' '||n.onyomi||' '||n.kunyomi||' '||d.name,?3))";
+const MATCH:&str=" FROM cards c JOIN notes n ON c.note=n.id JOIN decks d ON d.id=n.deck WHERE c.active=1 AND (?1=0 OR n.deck IN branch)
+ AND (?2='' OR tagged(n.tags,?2)) AND (?3='' OR contains_text(n.front||' '||plain_reading(n.reading)||' '||n.meaning||' '||coalesce(n.tags,'')||' '||coalesce(n.extra,'')||' '||coalesce(n.ru,'')||' '||coalesce(n.translation,'')||' '||coalesce(n.onyomi,'')||' '||coalesce(n.kunyomi,'')||' '||coalesce((SELECT group_concat(value,' ') FROM json_each(n.custom)),'')||' '||d.name,?3))";
 
 fn install_filters(db: &Connection) -> Result<()> {
     let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    db.create_scalar_function("prompt_key", 1, flags, |ctx| {
+        Ok(ctx.get_raw(0).as_str().unwrap_or("").trim().to_lowercase())
+    })?;
     db.create_scalar_function("plain_reading", 1, flags, |ctx| {
         let s = ctx.get_raw(0).as_str().unwrap_or("");
         Ok(s.split('|')
@@ -72,6 +75,12 @@ fn cards(db: &Connection, sql: &str, p: impl rusqlite::Params, now: i64) -> Resu
         {
             c[key] = json!(r.get::<_, Option<String>>(i + 7)?.unwrap_or_default());
         }
+        c["custom"] = serde_json::from_str(&r.get::<_, String>(19)?)?;
+        c["both"] = json!(r.get::<_, bool>(20)?);
+        c["siblings"] = serde_json::from_str(&r.get::<_, String>(21)?)?;
+        if let Some(media) = r.get::<_, Option<String>>(22)? {
+            c["attachments"] = serde_json::from_str(&media)?;
+        }
         c["stamp"] = json!(fingerprint(&c));
         out.push(c);
     }
@@ -93,37 +102,80 @@ fn fingerprint(c: &Value) -> String {
         "translation",
         "onyomi",
         "kunyomi",
+        "custom",
     ] {
         h.update(c[field].to_string().as_bytes()).update(&[0]);
     }
     h.finalize().to_hex().to_string()
 }
+pub fn current_stamp(db: &Connection, id: i64) -> Result<Value> {
+    let c = cards(
+        db,
+        &format!("{COLUMNS}{FROM} WHERE n.id=? LIMIT 1"),
+        [id],
+        0,
+    )?;
+    Ok(c.first().ok_or_else(|| anyhow::anyhow!("Missing note"))?["stamp"].clone())
+}
 pub fn check_edit(db: &Connection, id: i64, q: &Value) -> Result<()> {
     if let Some(stamp) = q["stamp"].as_str() {
-        let c = cards(
-            db,
-            &format!("{COLUMNS}{FROM} WHERE n.id=? LIMIT 1"),
-            [id],
-            0,
-        )?;
         ensure!(
-            c.first().and_then(|v| v["stamp"].as_str()) == Some(stamp),
+            current_stamp(db, id)? == stamp,
             "This note changed. Copy your edits and reopen the note."
         );
     }
     Ok(())
 }
 
+fn filter(q: &Value) -> String {
+    let extra = match q["scope"].as_str() {
+        Some("duplicates") => {
+            " AND prompt_key(n.front) IN (SELECT prompt_key(front) FROM notes WHERE ?1=0 OR deck IN branch GROUP BY prompt_key(front) HAVING count(*)>1)"
+        }
+        Some("paused") => {
+            " AND EXISTS (SELECT 1 FROM cards s WHERE s.note=n.id AND s.active=1 AND s.suspended=1)"
+        }
+        _ => "",
+    };
+    format!("{MATCH}{extra}")
+}
+
+pub fn selection(db: &Connection, q: &Value, now: i64) -> Result<Vec<Value>> {
+    install_filters(db)?;
+    let selection = filter(q);
+    let restriction = if q["all"] == true {
+        " AND n.id NOT IN (SELECT value FROM json_each(?4))"
+    } else {
+        " AND n.id IN (SELECT value FROM json_each(?4))"
+    };
+    let sql = format!(
+        "{TREE}{COLUMNS}{selection} AND c.id=(SELECT min(s.id) FROM cards s WHERE s.note=n.id AND s.active=1){restriction} ORDER BY n.id"
+    );
+    let deck = q["selected"].as_i64().unwrap_or(0);
+    let tag = q["tag"].as_str().unwrap_or("");
+    let term = q["search"].as_str().unwrap_or("").trim().to_lowercase();
+    let ids = q["ids"]
+        .as_array()
+        .map(|_| q["ids"].to_string())
+        .unwrap_or_else(|| "[]".into());
+    cards(db, &sql, params![deck, tag, term, ids], now)
+}
+
 pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()> {
     let mut decks = decks::list(db)?;
     let view = q["view"].as_str().unwrap_or("legacy");
     if view == "legacy" {
-        out["cards"] = json!(cards(db, &format!("{COLUMNS}{FROM}{ORDER}"), [], now)?);
+        out["cards"] = json!(cards(
+            db,
+            &format!("{COLUMNS}{FROM} WHERE c.active=1{ORDER}"),
+            [],
+            now
+        )?);
         out["decks"] = json!(decks);
         return Ok(());
     }
     let mut totals = HashMap::<i64, [i64; 4]>::new();
-    let mut st=db.prepare("SELECT deck,COUNT(*),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND last IS NULL),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last<86400),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last>=86400) FROM cards JOIN notes ON notes.id=cards.note GROUP BY deck")?;
+    let mut st=db.prepare("SELECT deck,COUNT(*),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND last IS NULL),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last<86400),COUNT(*) FILTER(WHERE due<=?1 AND cards.id NOT IN hidden AND due-last>=86400) FROM cards JOIN notes ON notes.id=cards.note WHERE cards.active=1 GROUP BY deck")?;
     let mut rows = st.query([now])?;
     let mut all = [0; 4];
     while let Some(r) = rows.next()? {
@@ -168,20 +220,21 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
     let term = q["search"].as_str().unwrap_or("").trim().to_lowercase();
     let left = out["left"].as_i64().unwrap_or(0);
     let review_left = out["reviewLeft"].as_i64().unwrap_or(0);
+    let selection = filter(q);
     let (notes, learning, reviews, new): (i64, i64, i64, i64) = db.query_row(
         &format!(
             "{TREE}SELECT
-        COUNT(*) FILTER(WHERE c.reverse=0),
+        COUNT(DISTINCT c.note),
         COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND due-last<86400),
         COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND due-last>=86400),
-        COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND last IS NULL){MATCH}"
+        COUNT(*) FILTER(WHERE due<=?4 AND c.id NOT IN hidden AND last IS NULL){selection}"
         ),
         params![deck, tag, term, now],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
     out["matches"] = json!(notes);
     out["remaining"] = json!(learning + review_left.min(reviews) + left.min(new));
-    let query = format!("{TREE}{COLUMNS}{MATCH}");
+    let query = format!("{TREE}{COLUMNS}{selection}");
     if view == "browse" {
         let offset = q["offset"]
             .as_i64()
@@ -189,6 +242,11 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
             .clamp(0, (notes - 1).max(0))
             / PAGE
             * PAGE;
+        let ordering = if q["scope"] == "duplicates" {
+            " ORDER BY prompt_key(n.front),n.id"
+        } else {
+            ORDER
+        };
         let mut tags = BTreeSet::new();
         let mut st = db.prepare("SELECT DISTINCT tags FROM notes WHERE tags<>''")?;
         let mut rows = st.query([])?;
@@ -207,16 +265,23 @@ pub fn fill(db: &Connection, q: &Value, out: &mut Value, now: i64) -> Result<()>
         out["pageSize"] = json!(PAGE);
         out["cards"] = json!(cards(
             db,
-            &format!("{query} AND c.reverse=0{ORDER} LIMIT {PAGE} OFFSET ?4"),
+            &format!(
+                "{query} AND c.id=(SELECT min(s.id) FROM cards s WHERE s.note=n.id AND s.active=1){ordering} LIMIT {PAGE} OFFSET ?4"
+            ),
             params![deck, tag, term, offset],
             now
         )?);
     } else {
+        let ordering = match q["order"].as_i64() {
+            Some(1) => "c.last IS NOT NULL,c.due",
+            Some(2) => "c.last IS NULL,c.due-c.last>=86400,c.due",
+            _ => "c.last IS NULL,c.due",
+        };
         let focus = out["focus"].as_i64().unwrap_or(0);
         out["cards"] = json!(cards(
             db,
             &format!(
-                "{query} AND c.due<=?4 AND c.id NOT IN hidden AND ((c.last IS NULL AND ?5>0) OR c.due-c.last<86400 OR (c.due-c.last>=86400 AND ?7>0)) ORDER BY c.id=?6 DESC, c.last IS NULL,c.due,c.id LIMIT 1"
+                "{query} AND c.due<=?4 AND c.id NOT IN hidden AND ((c.last IS NULL AND ?5>0) OR c.due-c.last<86400 OR (c.due-c.last>=86400 AND ?7>0)) ORDER BY c.id=?6 DESC,{ordering},c.id LIMIT 1"
             ),
             params![deck, tag, term, now, left, focus, review_left],
             now
@@ -235,6 +300,7 @@ mod tests {
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
         db.execute_batch(stats::V4)?;
+        templates::install(&db)?;
         db.execute_batch(
             "INSERT INTO decks(name) VALUES('Genki');
  INSERT INTO decks(name,parent) VALUES('Lesson',1);

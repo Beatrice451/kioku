@@ -9,8 +9,15 @@ use std::{
 use tempfile::NamedTempFile;
 
 fn refs(db: &Connection) -> Result<Vec<String>> {
+    let sql = if db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? >= 9 {
+        "SELECT audio FROM notes WHERE audio<>'' UNION SELECT json_extract(m.value,'$.path') FROM anki_imports a,json_each(a.media) m
+        UNION SELECT json_extract(f.value,'$.src') FROM notes n,json_each(n.custom) f
+        WHERE CASE WHEN f.type='text' AND json_valid(f.value) THEN json_extract(f.value,'$.src') GLOB 'media/pic-*.png' ELSE 0 END ORDER BY 1"
+    } else {
+        "SELECT DISTINCT audio FROM notes WHERE audio<>'' ORDER BY audio"
+    };
     Ok(db
-        .prepare("SELECT DISTINCT audio FROM notes WHERE audio<>'' ORDER BY audio")?
+        .prepare(sql)?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -194,9 +201,95 @@ pub fn restore(db: &mut Connection, data: &Path, path: &Path) -> Result<PathBuf>
         );
         source.execute_batch(stats::V4)?;
     }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 4 {
+        let empty = Connection::open_in_memory()?;
+        empty.execute_batch(include_str!("schema.sql"))?;
+        empty.execute_batch(decks::V2)?;
+        empty.execute_batch(languages::V3)?;
+        empty.execute_batch(stats::V4)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v4 collection"
+        );
+        templates::install(&source)?;
+    }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 5 {
+        let empty = Connection::open_in_memory()?;
+        for schema_sql in [
+            include_str!("schema.sql"),
+            decks::V2,
+            languages::V3,
+            stats::V4,
+        ] {
+            empty.execute_batch(schema_sql)?;
+        }
+        templates::install_v5(&empty)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v5 collection"
+        );
+        templates::install_v6(&source)?;
+    }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 6 {
+        let empty = Connection::open_in_memory()?;
+        for sql in [
+            include_str!("schema.sql"),
+            decks::V2,
+            languages::V3,
+            stats::V4,
+        ] {
+            empty.execute_batch(sql)?;
+        }
+        templates::install_v5(&empty)?;
+        templates::install_v6(&empty)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v6 collection"
+        );
+        templates::install_v7(&source)?;
+    }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 7 {
+        let empty = Connection::open_in_memory()?;
+        for sql in [
+            include_str!("schema.sql"),
+            decks::V2,
+            languages::V3,
+            stats::V4,
+        ] {
+            empty.execute_batch(sql)?;
+        }
+        templates::install_v5(&empty)?;
+        templates::install_v6(&empty)?;
+        templates::install_v7(&empty)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v7 collection"
+        );
+        templates::install_v8(&source)?;
+    }
+    if source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 8 {
+        let empty = Connection::open_in_memory()?;
+        for sql in [
+            include_str!("schema.sql"),
+            decks::V2,
+            languages::V3,
+            stats::V4,
+        ] {
+            empty.execute_batch(sql)?;
+        }
+        templates::install_v5(&empty)?;
+        templates::install_v6(&empty)?;
+        templates::install_v7(&empty)?;
+        templates::install_v8(&empty)?;
+        ensure!(
+            schema(&source)? == schema(&empty)?,
+            "Unrecognized v8 collection"
+        );
+        templates::install_v9(&source)?;
+    }
     ensure!(
         schema(&source)? == schema(db)?
-            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 4,
+            && source.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? == 9,
         "Incompatible collection"
     );
     ensure!(
@@ -209,6 +302,7 @@ pub fn restore(db: &mut Connection, data: &Path, path: &Path) -> Result<PathBuf>
             == source.query_row("SELECT count(*) FROM decks", [], |r| r.get::<_, usize>(0))?,
         "Invalid deck tree"
     );
+    templates::check_archive(&source)?;
     let mut staged = vec![];
     for name in refs(&source)? {
         ensure!(local(&name), "Invalid audio path");
@@ -256,6 +350,7 @@ mod tests {
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
         db.execute_batch(stats::V4)?;
+        templates::install(&db)?;
         Ok((dir, db))
     }
     #[test]

@@ -171,6 +171,7 @@ mod tests {
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
         db.execute_batch(stats::V4)?;
+        templates::install(&db)?;
         db.execute("INSERT INTO decks(name) VALUES('Test')", [])?;
         let table = tempfile::NamedTempFile::new()?;
         fs::write(table.path(), "A,B,Kana\nWater,水,みず\nWater,水,みず\n")?;

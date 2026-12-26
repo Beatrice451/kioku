@@ -7,6 +7,9 @@ Column {
     property string reading: ""
     property color ink: "#eeeaf5"
     property color accent: "#c7b9fc"
+    property string family: "Noto Sans CJK JP"
+    property int weight: 400
+    property int alignment: Text.AlignHCenter
     property int size: 52
     property var groups: reading.includes("|") || /^\d+:/.test(reading) ? Blocks.groupRuby(base, reading) : []
     property bool segmented: groups.length > 0
@@ -15,7 +18,7 @@ Column {
     Row {
         id: runs
         visible: ruby.fits
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: ruby.alignment === Text.AlignLeft ? 0 : (ruby.width - width) / (ruby.alignment === Text.AlignRight ? 1 : 2)
         Repeater {
             model: ruby.groups
             Column {
@@ -27,7 +30,8 @@ Column {
                     text: modelData.reading || "　"
                     textFormat: Text.PlainText
                     color: ruby.accent
-                    font.family: "Noto Sans CJK JP"
+                    font.family: ruby.family
+                    font.weight: ruby.weight
                     font.pixelSize: ruby.rubySize
                 }
                 Text {
@@ -35,7 +39,8 @@ Column {
                     text: modelData.base
                     textFormat: Text.PlainText
                     color: ruby.ink
-                    font.family: "Noto Sans CJK JP"
+                    font.family: ruby.family
+                    font.weight: ruby.weight
                     font.pixelSize: ruby.size
                 }
             }
@@ -50,10 +55,11 @@ Column {
             text: modelData
             visible: text.length > 0
             textFormat: Text.PlainText
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: ruby.alignment
             wrapMode: Text.Wrap
             color: index === 0 ? ruby.accent : ruby.ink
-            font.family: "Noto Sans CJK JP"
+            font.family: ruby.family
+            font.weight: ruby.weight
             font.pixelSize: index === 0 ? ruby.rubySize : ruby.size
         }
     }

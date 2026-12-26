@@ -6,6 +6,15 @@ work=$(mktemp -d)
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" || true; fi; rm -rf -- "$work"' EXIT
 export XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" XDG_RUNTIME_DIR="$work"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+KIOKU_LANGUAGE=en KIOKU_PAGE=language-test timeout 12 "$bin" --demo 2>"$work/language.log" || { tail -12 "$work/language.log"; exit 1; }
+grep KIOKU_LANGUAGE_OK "$work/language.log"
+KIOKU_TEST_IMAGE="$PWD/docs/screenshots/home.png" KIOKU_PAGE=study-test timeout 15 "$bin" --demo 2>"$work/study.log" || { tail -12 "$work/study.log"; exit 1; }
+grep KIOKU_STUDY_OK "$work/study.log"
+KIOKU_PAGE=study-keys timeout 12 "$bin" --demo 2>"$work/typed.log" || { tail -12 "$work/typed.log"; exit 1; }
+grep KIOKU_TYPED_OK "$work/typed.log"
+python3 tests/test_apkg.py "$bin" "$work"
+KIOKU_PAGE=anki-test KIOKU_TEST_APKG="$work/package-test/test.apkg" timeout 15 "$bin" --demo 2>"$work/anki.log" || { tail -12 "$work/anki.log"; exit 1; }
+grep KIOKU_ANKI_OK "$work/anki.log" || { tail -12 "$work/anki.log"; exit 1; }
 # Exercise an upgrade from the frozen alpha.1 schema, including review history.
 python3 - "$work" <<'PYTEST'
 import pathlib,sqlite3,sys
@@ -24,7 +33,7 @@ PYTEST
 python3 - "$work" <<'PYTEST'
 import pathlib,sqlite3,sys
 p=pathlib.Path(sys.argv[1])/'data/kioku'
-for version,file in [(1,'backups/before-v2.db'),(2,'backups/before-v3.db'),(3,'backups/before-v4.db'),(4,'collection.db')]:
+for version,file in [(1,'backups/before-v2.db'),(2,'backups/before-v3.db'),(3,'backups/before-v4.db'),(4,'backups/before-v5.db'),(5,'backups/before-v6.db'),(6,'backups/before-v7.db'),(7,'backups/before-v8.db'),(8,'backups/before-v9.db'),(9,'collection.db')]:
     with sqlite3.connect(p/file) as db:
         assert db.execute('pragma user_version').fetchone()==(version,)
         assert db.execute('select due,stability from cards').fetchone()==(86500,2)
@@ -56,6 +65,18 @@ kill "$pid"; wait "$pid" || true; unset pid
 "$bin" stats | grep -q '"cards":3'
 KIOKU_PAGE=smoke KIOKU_SCREENSHOT="$work/ui.png" "$bin" --demo 2>"$work/log"
 grep KIOKU_SMOKE_OK "$work/log"
+KIOKU_PAGE=layout-drag timeout 10 "$bin" --demo 2>"$work/drag.log" || { tail -12 "$work/drag.log"; exit 1; }
+grep KIOKU_DRAG_OK "$work/drag.log"
+for test in draft bulk; do
+    KIOKU_PAGE="$test-test" timeout 12 "$bin" --demo 2>"$work/$test.log" || { tail -12 "$work/$test.log"; exit 1; }
+    grep "KIOKU_${test^^}_OK" "$work/$test.log" || { tail -12 "$work/$test.log"; exit 1; }
+done
+KIOKU_PAGE=cards-test timeout 10 "$bin" --demo 2>"$work/cards.log" || { tail -12 "$work/cards.log"; exit 1; }
+grep KIOKU_CARDS_OK "$work/cards.log" || { tail -12 "$work/cards.log"; exit 1; }
+KIOKU_PAGE=layout-test timeout 10 "$bin" --demo 2>"$work/layout.log" || { tail -12 "$work/layout.log"; exit 1; }
+grep KIOKU_LAYOUT_OK "$work/layout.log" || { tail -12 "$work/layout.log"; exit 1; }
+KIOKU_PAGE=template-test timeout 10 "$bin" --demo 2>"$work/types.log" || { tail -12 "$work/types.log"; exit 1; }
+grep KIOKU_TEMPLATES_OK "$work/types.log" || { tail -12 "$work/types.log"; exit 1; }
 "$bin" stats | grep -q '"cards":3'
 KIOKU_PAGE=backup KIOKU_SCREENSHOT="$work/backup.png" "$bin" --demo 2>"$work/backup.log"
 grep KIOKU_RESTORE_OK "$work/backup.log"
@@ -66,12 +87,44 @@ KIOKU_PAGE=wizard timeout 15 "$bin" --demo 2>"$work/import.log" || { tail -10 "$
 grep KIOKU_IMPORT_OK "$work/import.log"
 KIOKU_PAGE=keyboard timeout 15 "$bin" --demo 2>"$work/keys.log" || { tail -12 "$work/keys.log"; exit 1; }
 grep KIOKU_KEYS_OK "$work/keys.log"
+python3 - "$work/words.db" <<'PYTEST'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.executescript("""
+    CREATE TABLE words(id INTEGER PRIMARY KEY,word,kana,ruby,en,ru);
+    CREATE TABLE terms(term,rank,id);
+    INSERT INTO words VALUES(1,'橋','はし','はし','bridge','мост'),
+        (2,'箸','はし','はし','chopsticks','палочки'),
+        (3,'日本','にほん','に|ほん','Japan','Япония');
+    INSERT INTO terms VALUES('hashi',0,1),('hashi',1,2),('nihon',0,3);
+    """)
+with sqlite3.connect(sys.argv[1].removesuffix("words.db") + "examples.sqlite3") as db:
+    db.executescript("""
+    CREATE TABLE examples(word,kana,meaning,rank,jp,en);
+    INSERT INTO examples VALUES('日本','にほん','Japan',1,'日本へようこそ。','Welcome to Japan.'),
+        ('日本','にほん','Japan',2,'日本に住んでいます。','I live in Japan.');
+    """)
+with sqlite3.connect(sys.argv[1].removesuffix("words.db") + "kanji.sqlite3") as db:
+    db.executescript("""
+    CREATE TABLE glyphs(symbol,summary,details);
+    CREATE TABLE terms(term,rank,symbol,kana);
+    INSERT INTO terms VALUES('mizu',0,'水','みず');
+    INSERT INTO glyphs VALUES('水','{"word":"水","kana":"みず","meaning":"water","ru":"вода","onyomi":"スイ","kunyomi":"みず"}',
+        '{"paths":["M50,10 L50,90"],"related":[{"word":"水泳","reading":"すい|えい","kana":"すいえい","meaning":"swimming","ru":"плавание"}]}');
+    """)
+PYTEST
+KIOKU_DICTIONARY="$work/words.db" KIOKU_PAGE=kanji-test timeout 10 "$bin" --demo 2>"$work/kanji.log" || { tail -12 "$work/kanji.log"; exit 1; }
+grep KIOKU_KANJI_OK "$work/kanji.log" || { tail -12 "$work/kanji.log"; exit 1; }
+KIOKU_DICTIONARY="$work/words.db" KIOKU_PAGE=dictionary-test timeout 10 "$bin" --demo 2>"$work/words.log" || { tail -12 "$work/words.log"; exit 1; }
+grep KIOKU_DICTIONARY_OK "$work/words.log"
 printf '%s\n' '{"colours":{"surface":"111111","primary":"ddeeff"}}' >"$work/palette.json"
 KIOKU_SCHEME="$work/palette.json" "$bin" --demo palette | grep -q '"primary":"#ddeeff"'
 # Observe the actual animated window background without modifying the desktop scheme.
-scheme="$work/live.json"
+unset KIOKU_SCHEME
+mkdir -p "$XDG_STATE_HOME/caelestia"
+scheme="$XDG_STATE_HOME/caelestia/scheme.json"
 printf '%s\n' '{"surface":"111111"}' >"$scheme"
-KIOKU_SCHEME="$scheme" KIOKU_PAGE=palette-test "$bin" --demo 2>"$work/live.log" &
+KIOKU_PAGE=palette-test "$bin" --demo 2>"$work/live.log" &
 pid=$!
 wait_for_colour() {
     for i in {1..150}; do

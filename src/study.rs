@@ -11,7 +11,7 @@ pub fn day(timestamp: i64) -> Result<NaiveDate> {
 // preference do not have to rewrite siblings' FSRS state.
 pub fn allowances(db: &Connection, q: &Value, now: i64, limit: i64) -> Result<(i64, i64)> {
     db.execute_batch(
-        "CREATE TEMP TABLE IF NOT EXISTS hidden(id INTEGER PRIMARY KEY);DELETE FROM hidden;",
+        "CREATE TEMP TABLE IF NOT EXISTS hidden(id INTEGER PRIMARY KEY);DELETE FROM hidden; INSERT INTO hidden SELECT id FROM cards WHERE suspended=1;",
     )?;
     let today = day(now)?;
     let mut new = limit;
@@ -43,7 +43,7 @@ pub fn allowances(db: &Connection, q: &Value, now: i64, limit: i64) -> Result<(i
 pub fn validate(db: &Connection, q: &Value, now: i64, limit: i64, id: i64) -> Result<()> {
     let (new, reviews) = allowances(db, q, now, limit)?;
     let ok: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM cards WHERE id=? AND due<=? AND id NOT IN hidden AND
+        "SELECT EXISTS(SELECT 1 FROM cards WHERE active=1 AND id=? AND due<=? AND id NOT IN hidden AND
   ((last IS NULL AND ?>0) OR due-last<86400 OR (due-last>=86400 AND ?>0)))",
         params![id, now, new, reviews],
         |r| r.get(0),
@@ -63,6 +63,7 @@ mod tests {
         db.execute_batch(decks::V2)?;
         db.execute_batch(languages::V3)?;
         db.execute_batch(stats::V4)?;
+        templates::install(&db)?;
         db.execute("INSERT INTO decks(name) VALUES('Japanese')", [])?;
         core::save(
             &db,

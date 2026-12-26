@@ -2,7 +2,12 @@
 <file>qml/Glyph.qml</file>
 <file>qml/Main.qml</file>
 <file>tests/LoadTest.qml</file>
+<file>qml/StrokeDiagram.qml</file>
+<file>qml/Pitch.qml</file>
 <file>qml/Ruby.qml</file>
+<file>qml/Study.js</file>
+<file>qml/Diagram.qml</file>
 <file>qml/Blocks.js</file>
+<file>qml/Russian.js</file>
 <file>fonts/Manrope.ttf</file>
 </qresource></RCC>

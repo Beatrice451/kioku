@@ -8,6 +8,7 @@ Item {
     width: 22
     height: width
     readonly property var paths: ({
+            columns: "M3 4H21V20H3ZM12 4V20",
             home: "M3 10L12 3L21 10V19Q21 21 19 21H15V14H9V21H5Q3 21 3 19Z",
             browse: "M3 5V20M7 5V20M11 5V20M15 5L20 19L23 18L18 4Z",
             stats: "M4 20V12M10 20V4M16 20V9M22 20V6",

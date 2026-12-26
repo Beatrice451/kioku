@@ -1,14 +1,20 @@
+mod apkg;
 mod backup;
+mod bulk;
 mod decks;
+mod dictionary;
 mod ipc;
 mod languages;
 mod media;
+mod packs;
 mod query;
 mod shortcuts;
 mod stats;
 mod study;
 mod table;
+mod templates;
 mod theme;
+mod universal;
 static DEMO: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 mod bridge;
 mod core;
@@ -21,11 +27,13 @@ fn root(key: &str, default: &str) -> PathBuf {
     if env::args().any(|a| a == "--demo") {
         return DEMO.get().unwrap().clone();
     }
+    xdg_base(key, default).join("kioku")
+}
+fn xdg_base(key: &str, default: &str) -> PathBuf {
     env::var_os(key)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap()).join(default))
-        .join("kioku")
 }
 fn run(q: &Value) -> Result<Value> {
     ensure!(q.is_object(), "Expected a request object");
@@ -47,7 +55,7 @@ fn run(q: &Value) -> Result<Value> {
     let demo = env::args().any(|a| a == "--demo");
     let now = chrono::Local::now();
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    ensure!(version <= 4, "Newer collection format");
+    ensure!(version <= 9, "Newer collection format");
     if version == 1 {
         decks::migrate(&mut db, &data.join("backups"))?;
     }
@@ -57,12 +65,16 @@ fn run(q: &Value) -> Result<Value> {
     if (1..=3).contains(&version) {
         stats::migrate(&mut db, &data.join("backups"))?;
     }
+    if (1..=8).contains(&version) {
+        templates::migrate(&mut db, &data.join("backups"))?;
+    }
     if version == 0 {
         let tx = db.transaction()?;
         tx.execute_batch(include_str!("schema.sql"))?;
         tx.execute_batch(decks::V2)?;
         tx.execute_batch(languages::V3)?;
         tx.execute_batch(stats::V4)?;
+        templates::install(&tx)?;
         if demo {
             demo::populate(&tx, now.timestamp())?;
         }
@@ -75,6 +87,11 @@ fn run(q: &Value) -> Result<Value> {
         .clamp(1, 365);
     backup::daily(&db, &data, now.date_naive(), keep as usize)?;
     match q["op"].as_str() {
+        Some("ankiInspect" | "ankiImport") => {
+            return apkg::process(&mut db, &data, q, now.timestamp());
+        }
+        Some("cardCounts") => return templates::card_counts(&db),
+        Some("templateFile") => return templates::transfer(&db, q),
         Some("backup") => return Ok(json!({"saved":backup::export(&db,&data)?})),
         Some("audit") => return backup::audit(&db, &data),
         Some("restore") => {
@@ -96,6 +113,8 @@ fn run(q: &Value) -> Result<Value> {
             "maximum",
             "keep",
             "reviewLimit",
+            "order",
+            "relearn",
             "step",
         ] {
             if let Some(n) = q[key].as_i64() {
@@ -107,6 +126,11 @@ fn run(q: &Value) -> Result<Value> {
         }
         if let Some(v) = q["expanded"].as_bool() {
             cfg.insert("expanded".into(), v.into());
+        }
+        if let Some(language) = q.get("language") {
+            let code = language.as_str().unwrap_or_default();
+            ensure!(matches!(code, "en" | "ru"), "Unsupported language");
+            cfg.insert("language".into(), code.into());
         }
         if let Some(keys) = q.get("shortcuts") {
             cfg.insert(
@@ -128,10 +152,13 @@ fn run(q: &Value) -> Result<Value> {
         input["op"] = json!("list");
     }
     input["reviewLimit"] = json!(num("reviewLimit", 0).clamp(0, 9999));
+    input["order"] = json!(num("order", 0).clamp(0, 2));
+    input["relearn"] = json!(num("relearn", 0).clamp(0, 120));
     input["step"] = json!(num("step", 0).clamp(0, 120));
     input["bury"] = json!(cfg.get("bury").and_then(|v| v.as_bool()).unwrap_or(false));
     input["again"] = json!(again);
     input["maximum"] = json!(maximum);
+    let pictures = universal::attach(&mut input, &data)?;
     let audio = media::attach(&mut input, &data)?;
     let mut out = core::execute(
         &tx,
@@ -140,6 +167,7 @@ fn run(q: &Value) -> Result<Value> {
         num("retention", 90).clamp(70, 99) as f32 / 100.,
         num("limit", 20).clamp(0, 999),
     )?;
+    out["templates"] = templates::catalog(&tx)?;
     let saved = audio.map(|p| p.keep()).transpose()?;
     if let Err(e) = tx.commit() {
         if let Some(file) = saved {
@@ -147,8 +175,11 @@ fn run(q: &Value) -> Result<Value> {
         }
         return Err(e.into());
     }
+    for image in pictures {
+        image.keep()?;
+    }
     out["dataRoot"] = json!(data);
-    for key in ["reviewLimit", "step", "bury"] {
+    for key in ["reviewLimit", "step", "bury", "order", "relearn"] {
         out[key] = input[key].clone();
     }
     out["keep"] = json!(num("keep", 14).clamp(1, 365));
@@ -159,6 +190,17 @@ fn run(q: &Value) -> Result<Value> {
             .and_then(|x| x.as_bool())
             .unwrap_or(false)
     );
+    let default_language = if demo && env::var("KIOKU_LANGUAGE").as_deref() == Ok("ru") {
+        "ru"
+    } else {
+        "en"
+    };
+    out["language"] = json!(
+        cfg.get("language")
+            .and_then(|v| v.as_str())
+            .filter(|code| matches!(*code, "en" | "ru"))
+            .unwrap_or(default_language)
+    );
     out["defaultKeys"] = json!(shortcuts::DEFAULTS);
     out["shortcuts"] = cfg
         .get("shortcuts")
@@ -166,13 +208,18 @@ fn run(q: &Value) -> Result<Value> {
         .map(|v| json!(v))
         .unwrap_or_else(|| json!(shortcuts::DEFAULTS));
     out["demo"] = json!(demo);
-    out["templates"] = serde_json::from_str(include_str!("templates.json"))?;
     Ok(out)
 }
 fn handle(input: &str) -> String {
     serde_json::from_str(input)
         .map_err(anyhow::Error::from)
-        .and_then(|q| ipc::request(&q))
+        .and_then(|q: Value| {
+            if q["op"] == "resources" {
+                packs::request(&q)
+            } else {
+                ipc::request(&q)
+            }
+        })
         .unwrap_or_else(|e| json!({"error":e.to_string()}))
         .to_string()
 }
@@ -184,6 +231,12 @@ fn main() -> Result<()> {
                 d.path().join("lesson-03.tsv"),
                 "Expression\tKana\tEnglish\tTags\n食べる\tた||\tTo eat\tgenki/03\n水\tみず\tWater\tgenki/03\n飲む\tの|\tTo drink\tgenki/03\n",
             )?;
+        }
+        if matches!(
+            env::var("KIOKU_PAGE").as_deref(),
+            Ok("anki-test" | "anki-preview" | "anki-card")
+        ) {
+            fs::copy(env::var("KIOKU_TEST_APKG")?, d.path().join("sample.apkg"))?;
         }
         if env::var("KIOKU_PAGE").as_deref() == Ok("loadtest") {
             use std::io::Write;
@@ -214,6 +267,12 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Some("--daemon") if temp.is_none() => return ipc::serve(),
+        Some("anki-preview") if a.len() == 2 => {
+            json!({"op":"ankiInspect","path":fs::canonicalize(&a[1])?})
+        }
+        Some("anki-import") if a.len() == 3 => {
+            json!({"op":"ankiImport","path":fs::canonicalize(&a[1])?,"digest":a[2]})
+        }
         Some("import") if a.len() == 3 => {
             json!({"op":"import","id":a[1].parse::<i64>()?,"path":fs::canonicalize(&a[2])?})
         }
@@ -224,7 +283,7 @@ fn main() -> Result<()> {
         }
         Some("stats" | "decks") => json!({"op":"list"}),
         _ => bail!(
-            "kioku [--demo] [palette | decks | stats | deck NAME | import ID FILE | backup | audit | restore FILE --confirm]"
+            "kioku [--demo] [palette | decks | stats | deck NAME | import ID FILE | anki-preview FILE | anki-import FILE DIGEST | backup | audit | restore FILE --confirm]"
         ),
     };
     q["view"] = json!("summary");
@@ -234,7 +293,7 @@ fn main() -> Result<()> {
         match a[0].as_str() {
             "stats" =>
                 json!({"days":v["days"],"ratings":v["ratings"],"cards":v["total"],"timed":v["timed"],"elapsed":v["elapsed"]}),
-            "backup" | "audit" | "restore" => v,
+            "backup" | "audit" | "restore" | "anki-preview" | "anki-import" => v,
             _ => v["decks"].clone(),
         }
     );

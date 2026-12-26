@@ -1,17 +1,11 @@
 use super::*;
 pub fn scheme_path() -> Option<PathBuf> {
-    if DEMO.get().is_some() && env::var_os("KIOKU_SCHEME").is_none() {
-        return None;
+    // Demo data is temporary, but the desktop palette belongs to the session.
+    match env::var_os("KIOKU_SCHEME") {
+        Some(path) if path.is_empty() => None,
+        Some(path) => Some(path.into()),
+        None => Some(xdg_base("XDG_STATE_HOME", ".local/state").join("caelestia/scheme.json")),
     }
-    Some(
-        env::var_os("KIOKU_SCHEME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                root("XDG_STATE_HOME", ".local/state")
-                    .with_file_name("caelestia")
-                    .join("scheme.json")
-            }),
-    )
 }
 
 pub fn colours() -> Value {

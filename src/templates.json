@@ -3,7 +3,7 @@
   "layouts": {
     "Vocabulary": ["expression","divider","meaning","ru","pitch","extra","translation"],
     "Grammar": ["expression","divider","extra","translation","meaning","ru"],
-    "Kanji": ["expression","divider","meaning","ru","onyomi","kunyomi","extra","translation"],
+    "Kanji": ["expression","divider","meaning","ru","onyomi","kunyomi","pitch","extra","translation"],
     "Basic": ["expression","divider","meaning","ru","extra","translation","pitch"],
     "Reverse": ["meaning","ru","divider","expression","onyomi","kunyomi","pitch","extra","translation"]
   }

@@ -6,6 +6,7 @@ mod ffi {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
         include!("kioku/src/app.h");
+        fn stage_image(source: &QString, crop: &QString) -> QString;
         fn launch(path: &QString) -> i32;
     }
     extern "RustQt" {
@@ -15,6 +16,19 @@ mod ffi {
         #[qinvokable]
         #[cxx_name = "reloadPalette"]
         fn reload_palette(self: Pin<&mut Backend>);
+        #[qinvokable]
+        fn resources(self: &Backend, cancel: bool) -> QString;
+        #[qinvokable]
+        fn examples(self: &Backend, word: &QString, kana: &QString, meaning: &QString) -> QString;
+        #[qinvokable]
+        fn pronunciation(self: &Backend, word: &QString, kana: &QString) -> QString;
+        #[qinvokable]
+        fn kanji(self: &Backend, text: &QString, details: bool) -> QString;
+        #[qinvokable]
+        #[cxx_name = "stageImage"]
+        fn stage_image_qt(self: &Backend, source: &QString, crop: &QString) -> QString;
+        #[qinvokable]
+        fn suggest(self: &Backend, text: &QString) -> QString;
         #[qinvokable]
         fn request(self: &Backend, input: &QString) -> QString;
         #[qinvokable]
@@ -44,6 +58,38 @@ impl ffi::Backend {
         if data != serde_json::json!({}) {
             self.set_scheme_json(QString::from(data.to_string().as_str()));
         }
+    }
+    fn resources(&self, cancel: bool) -> QString {
+        QString::from(crate::packs::progress(cancel).as_str())
+    }
+    fn examples(&self, word: &QString, kana: &QString, meaning: &QString) -> QString {
+        let pairs =
+            crate::dictionary::examples(&word.to_string(), &kana.to_string(), &meaning.to_string())
+                .unwrap_or_else(|_| serde_json::json!([]));
+        QString::from(pairs.to_string().as_str())
+    }
+    fn pronunciation(&self, word: &QString, kana: &QString) -> QString {
+        let data = crate::dictionary::pronunciation(&word.to_string(), &kana.to_string())
+            .unwrap_or_else(|_| serde_json::json!({}));
+        QString::from(data.to_string().as_str())
+    }
+    fn kanji(&self, text: &QString, details: bool) -> QString {
+        let data = crate::dictionary::kanji(&text.to_string(), details).unwrap_or_else(|_| {
+            if details {
+                serde_json::json!({})
+            } else {
+                serde_json::json!([])
+            }
+        });
+        QString::from(data.to_string().as_str())
+    }
+    fn stage_image_qt(&self, source: &QString, crop: &QString) -> QString {
+        ffi::stage_image(source, crop)
+    }
+    fn suggest(&self, text: &QString) -> QString {
+        let data =
+            crate::dictionary::lookup(&text.to_string()).unwrap_or_else(|_| serde_json::json!([]));
+        QString::from(data.to_string().as_str())
     }
     fn request(&self, input: &QString) -> QString {
         QString::from(&crate::handle(&input.to_string())[..])

@@ -2,6 +2,7 @@
 Type=Application
 Name=Kioku
 Comment=Practice flashcards with spaced repetition
+Comment[ru]=Интервальное повторение карточек
 Exec=kioku
 Icon=kioku
 Categories=Education;Languages;

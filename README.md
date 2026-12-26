@@ -1,6 +1,6 @@
 # Kioku · 記憶
 
-Kioku - приложение для интервальных повторений на Linux. Написано на Rust и Qt Quick. Расписание рассчитывается по FSRS, коллекция хранится локально в SQLite. Интерфейс на английском.
+Kioku - приложение для интервальных повторений на Linux. Написано на Rust и Qt Quick. Расписание рассчитывается по FSRS, коллекция хранится локально в SQLite. По умолчанию интерфейс на английском. В разделе **Settings** выберите **Русский** в правом верхнем углу. Язык меняется сразу.
 
 Проект в разработке. Это ранняя бета, возможны ошибки и изменения формата базы. Перед обновлением стоит сделать [резервную копию](docs/DATABASE.md).
 
@@ -9,7 +9,7 @@ Kioku - приложение для интервальных повторени�
 Для сборки нужны Rust, Cargo, C++17 и Qt 6.8 или новее. Команды выполняются из корня репозитория.
 
 ```sh
-sudo pacman -S --needed base-devel rust lld qt6-base qt6-declarative qt6-multimedia-ffmpeg noto-fonts-cjk
+sudo pacman -S --needed base-devel rust lld qt6-base qt6-declarative qt6-multimedia-ffmpeg noto-fonts-cjk python curl
 (cd packaging && makepkg -si)
 kioku
 ```
@@ -18,10 +18,12 @@ kioku
 
 Без установки можно запустить демо с временной коллекцией через `cargo run --locked -- --demo` или обычный режим через `cargo run --locked`.
 
+Словари, примеры и записи можно скачать в **Settings → Offline resources → Manage**.
+
 ## Скриншоты
 
 | Колоды | Повторение |
 | --- | --- |
 | ![Главное окно](docs/screenshots/home.png) | ![Карточка с фуриганой](docs/screenshots/review.png) |
 
-[Работа с карточками](docs/JAPANESE.md) · [Расписание](docs/SCHEDULER.md) · [Остальная документация](docs/)
+[Шаблоны и маски](docs/STUDY.md) · [Японский язык](docs/JAPANESE.md) · [Расписание](docs/SCHEDULER.md) · [Остальная документация](docs/)

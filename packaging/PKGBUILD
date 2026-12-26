@@ -4,7 +4,7 @@ pkgver=0.1.0.beta1
 pkgrel=1
 pkgdesc='Local spaced repetition with Japanese reading support'
 arch=('x86_64' 'aarch64')
-depends=('qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'noto-fonts-cjk')
+depends=('qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'noto-fonts-cjk' 'python' 'curl')
 makedepends=('cargo' 'qt6-base' 'lld')
 build() {
     cd "$startdir/.."

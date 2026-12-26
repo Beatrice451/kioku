@@ -4,6 +4,24 @@ use super::*;
 mod tests {
     use super::*;
     #[test]
+    fn duplicate_names_on_create_and_rename() -> Result<()> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(include_str!("schema.sql"))?;
+        db.execute_batch(V2)?;
+        set(&db, 0, "A", 0)?;
+        set(&db, 0, "B", 0)?;
+        for id in [0, 2] {
+            assert_eq!(
+                set(&db, id, "A", 1).unwrap_err().to_string(),
+                "A deck with this name already exists."
+            );
+        }
+        set(&db, 2, "B", 1)?;
+        assert_eq!(list(&db)?.len(), 2);
+        Ok(())
+    }
+
+    #[test]
     fn migration_backups_and_cycles() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let mut db = Connection::open_in_memory()?;
@@ -52,6 +70,12 @@ pub fn migrate(db: &mut Connection, backups: &std::path::Path) -> Result<()> {
     Ok(())
 }
 pub fn set(db: &Connection, id: i64, name: &str, parent: i64) -> Result<()> {
+    let taken: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM decks WHERE name=? AND id<>?)",
+        params![name, id],
+        |row| row.get(0),
+    )?;
+    ensure!(!taken, "A deck with this name already exists.");
     let parent = (parent > 0).then_some(parent);
     if id > 0 {
         let cycle:bool=db.query_row("WITH RECURSIVE ancestors(id) AS (SELECT ?1 UNION SELECT parent FROM decks JOIN ancestors a ON decks.id=a.id) SELECT EXISTS(SELECT 1 FROM ancestors WHERE id=?2)",params![parent,id],|r|r.get(0))?;
