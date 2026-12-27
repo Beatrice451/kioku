@@ -7,12 +7,23 @@ mod ffi {
         type QString = cxx_qt_lib::QString;
         include!("kioku/src/app.h");
         fn stage_image(source: &QString, crop: &QString) -> QString;
+        fn local_url(path: &QString) -> QString;
+        fn local_path(url: &QString) -> QString;
         fn launch(path: &QString) -> i32;
     }
     extern "RustQt" {
         #[qobject]
         #[qproperty(QString, scheme_json, cxx_name = "schemeJson")]
         type Backend = super::BackendRust;
+        #[qinvokable]
+        #[cxx_name = "systemPalette"]
+        fn system_palette(self: Pin<&mut Backend>, light: bool, accent: &QString);
+        #[qinvokable]
+        #[cxx_name = "fileUrl"]
+        fn file_url(self: &Backend, path: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "localPath"]
+        fn local_path(self: &Backend, url: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "reloadPalette"]
         fn reload_palette(self: Pin<&mut Backend>);
@@ -83,6 +94,16 @@ impl ffi::Backend {
         });
         QString::from(data.to_string().as_str())
     }
+    fn file_url(&self, path: &QString) -> QString {
+        ffi::local_url(path)
+    }
+    fn local_path(&self, url: &QString) -> QString {
+        ffi::local_path(url)
+    }
+    fn system_palette(self: std::pin::Pin<&mut Self>, light: bool, accent: &QString) {
+        let data = crate::theme::system(light, &accent.to_string());
+        self.set_scheme_json(QString::from(data.to_string().as_str()));
+    }
     fn stage_image_qt(&self, source: &QString, crop: &QString) -> QString {
         ffi::stage_image(source, crop)
     }
@@ -98,4 +119,29 @@ impl ffi::Backend {
 pub fn run() -> i32 {
     let path = crate::theme::scheme_path().unwrap_or_default();
     ffi::launch(&QString::from(path.to_string_lossy().as_ref()))
+}
+#[test]
+fn local_urls() {
+    assert!(
+        ffi::local_path(&QString::from("https://example.org/a.png"))
+            .to_string()
+            .is_empty()
+    );
+    #[cfg(windows)]
+    {
+        let unc = QString::from("//server/share/写真 #1.png");
+        assert_eq!(
+            ffi::local_path(&ffi::local_url(&unc)).to_string(),
+            unc.to_string()
+        );
+    }
+    let path = if cfg!(windows) {
+        "C:/Карты #1/山 100%+.png"
+    } else {
+        "/Карты #1/山 100%+.png"
+    };
+    assert_eq!(
+        ffi::local_path(&ffi::local_url(&QString::from(path))).to_string(),
+        path
+    );
 }

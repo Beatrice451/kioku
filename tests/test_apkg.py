@@ -11,13 +11,13 @@ import wave
 import zipfile
 
 binary = Path(sys.argv[1]).resolve()
-root = Path(sys.argv[2]) / "package-test"
+root = Path(sys.argv[2]).resolve() / "package-test"
 root.mkdir()
-os.environ.update(XDG_DATA_HOME=str(root), KIOKU_NO_DAEMON="1")
+os.environ.update(XDG_DATA_HOME=str(root), XDG_CONFIG_HOME=str(root / "config"), KIOKU_NO_DAEMON="1")
 
 
 def run(*args, fail=False):
-    result = subprocess.run([binary, *args], capture_output=True, text=True)
+    result = subprocess.run([binary, *args], capture_output=True, encoding="utf-8")
     if fail:
         assert result.returncode, result.stdout
         return

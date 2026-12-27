@@ -1,0 +1,7 @@
+# Embedded SQL is compared with the schema in snapshots across platforms.
+*.sql text eol=lf
+*.rs text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.tsv text eol=lf
+*.kioku binary

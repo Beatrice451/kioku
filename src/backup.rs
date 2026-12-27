@@ -21,10 +21,7 @@ fn refs(db: &Connection) -> Result<Vec<String>> {
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?)
 }
-fn local(name: &str) -> bool {
-    name.strip_prefix("media/")
-        .is_some_and(|s| !s.is_empty() && !s.contains('/') && s != "." && s != "..")
-}
+use crate::media::local;
 pub fn audit(db: &Connection, data: &Path) -> Result<Value> {
     let mut missing = vec![];
     let mut external = vec![];

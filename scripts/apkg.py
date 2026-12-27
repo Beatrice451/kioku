@@ -6,14 +6,39 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
-import resource
 import sys
 import urllib.parse
 import zipfile
 
 MIB = 1024 * 1024
-resource.setrlimit(resource.RLIMIT_AS, (1024 * MIB, 1024 * MIB))
-resource.setrlimit(resource.RLIMIT_CPU, (150, 155))
+if sys.platform == "win32":
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    class Limits(c.Structure):
+        # JOBOBJECT_EXTENDED_LIMIT_INFORMATION on Win64.
+        _fields_ = [
+            ("process_time", c.c_int64), ("job_time", c.c_int64),
+            ("flags", w.DWORD), ("min_ws", c.c_size_t), ("max_ws", c.c_size_t),
+            ("active", w.DWORD), ("affinity", c.c_size_t), ("priority", w.DWORD),
+            ("scheduling", w.DWORD), ("io", c.c_uint64 * 6),
+            ("memory", c.c_size_t), ("rest", c.c_size_t * 3),
+        ]
+
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = w.HANDLE
+    kernel.SetInformationJobObject.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+    kernel.GetCurrentProcess.restype = w.HANDLE
+    job = kernel.CreateJobObjectW(None, None)
+    limits = Limits(process_time=150 * 10_000_000, flags=0x102, memory=1024 * MIB)
+    if (not job or not kernel.SetInformationJobObject(job, 9, c.byref(limits), c.sizeof(limits))
+            or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())):
+        raise c.WinError(c.get_last_error())
+else:
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (1024 * MIB, 1024 * MIB))
+    resource.setrlimit(resource.RLIMIT_CPU, (150, 155))
 
 
 def proto(data):

@@ -9,6 +9,7 @@ import QtMultimedia
 
 ApplicationWindow {
     id: w
+    readonly property string japaneseFont: Qt.platform.os === "windows" ? "Yu Gothic UI" : "Noto Sans CJK JP"
     readonly property bool russian: db.language === "ru"
     readonly property var calendarLocale: Qt.locale(russian ? "ru_RU" : "en_US")
 
@@ -903,7 +904,7 @@ ApplicationWindow {
                                         "Grammar": "文",
                                         "Sentences": "語"
                                     })[modelData.name] || modelData.name[0].toUpperCase()
-                                font.family: "Noto Sans CJK JP"
+                                font.family: w.japaneseFont
                                 font.pixelSize: 20
                                 color: [w.accentColor, tones[0], tones[2], tones[1]][index % 4]
                             }
@@ -2309,7 +2310,7 @@ ApplicationWindow {
                                 width: parent.width
                                 ink: part.tone || fg
                                 accent: w.accentColor
-                                family: part.look.font || "Noto Sans CJK JP"
+                                family: part.look.font || w.japaneseFont
                                 weight: part.look.weight || 400
                                 alignment: part.alignment
                                 size: part.look.size || (base.length > 12 ? 30 : faceView.schema?.base === "Kanji" ? 72 : 54)
@@ -3234,7 +3235,7 @@ ApplicationWindow {
         }
     }
     function fromFile(url) {
-        return decodeURIComponent(url.toString().replace(/^file:\/\//, ""));
+        return backend.localPath(url.toString());
     }
     FileDialog {
         id: restorePicker
@@ -4915,7 +4916,7 @@ ApplicationWindow {
         }
     }
     function fileUrl(path) {
-        return "file://" + path.split("/").map(part => encodeURIComponent(part)).join("/");
+        return backend.fileUrl(path);
     }
     FileDialog {
         id: picker
@@ -6077,7 +6078,7 @@ ApplicationWindow {
                                     T {
                                         width: parent.width
                                         text: suggestion.modelData.word
-                                        font.family: "Noto Sans CJK JP"
+                                        font.family: w.japaneseFont
                                         font.pixelSize: 18
                                         color: suggestion.chosen ? w.selectionInk : fg
                                         elide: Text.ElideRight

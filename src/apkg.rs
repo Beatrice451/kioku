@@ -5,12 +5,11 @@ use std::{
     collections::{BTreeSet, HashMap},
     io::{BufRead, BufReader, BufWriter, Read, Write},
     path::Path,
-    process::Command,
 };
 
 fn helper(dir: &Path, stage: &str) -> Result<()> {
-    let output = Command::new("python3")
-        .args(["-I", "-c", include_str!("../scripts/apkg.py"), stage])
+    let output = platform::python()
+        .args(["-c", include_str!("../scripts/apkg.py"), stage])
         .current_dir(dir)
         .output()
         .context("Python 3 is required for Anki packages")?;

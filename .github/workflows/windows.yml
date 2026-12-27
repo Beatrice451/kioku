@@ -1,0 +1,85 @@
+name: Test Windows x64
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: linux_gcc_64
+      - run: |
+          rustup default stable
+          cargo build --locked
+          python3 tests/transfer.py target/debug/kioku --export target/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test
+          path: target/linux/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-checker
+          path: target/debug/kioku
+          if-no-files-found: error
+
+  windows:
+    needs: linux
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-test
+          path: tests/linux-fixture
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: 'qtmultimedia qtimageformats'
+      - run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          python packaging/windows/build.py --installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kioku-windows-x64
+          path: |
+            target/windows/*.zip
+            target/windows/*-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-test
+          path: target/windows/return/
+          if-no-files-found: error
+
+  restore:
+    needs: windows
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: linux_gcc_64
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-checker
+          path: target/debug
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-test
+          path: target/returned
+      - run: |
+          chmod +x target/debug/kioku
+          python3 tests/transfer.py target/debug/kioku --source target/returned

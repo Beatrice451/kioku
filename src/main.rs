@@ -1,9 +1,17 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod apkg;
 mod backup;
 mod bulk;
 mod decks;
 mod dictionary;
+#[cfg(unix)]
 mod ipc;
+mod platform;
+#[cfg(windows)]
+mod ipc {
+    pub(super) use super::run as request;
+}
 mod languages;
 mod media;
 mod packs;
@@ -29,12 +37,7 @@ fn root(key: &str, default: &str) -> PathBuf {
     }
     xdg_base(key, default).join("kioku")
 }
-fn xdg_base(key: &str, default: &str) -> PathBuf {
-    env::var_os(key)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap()).join(default))
-}
+use platform::base as xdg_base;
 fn run(q: &Value) -> Result<Value> {
     ensure!(q.is_object(), "Expected a request object");
     let data = root("XDG_DATA_HOME", ".local/share");
@@ -42,7 +45,12 @@ fn run(q: &Value) -> Result<Value> {
     fs::create_dir_all(data.join("backups"))?;
     fs::create_dir_all(&config)?;
     fs::create_dir_all(data.join("media"))?;
-    let lock = fs::File::create(data.join("collection.lock"))?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(data.join("collection.lock"))?;
     lock.lock()?;
     let path = config.join("config.toml");
     let mut cfg: toml::Table = if path.exists() {
@@ -266,6 +274,7 @@ fn main() -> Result<()> {
             println!("{}", theme::colours());
             return Ok(());
         }
+        #[cfg(unix)]
         Some("--daemon") if temp.is_none() => return ipc::serve(),
         Some("anki-preview") if a.len() == 2 => {
             json!({"op":"ankiInspect","path":fs::canonicalize(&a[1])?})

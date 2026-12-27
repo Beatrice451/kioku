@@ -5,6 +5,42 @@ use std::{
 };
 const MAX: u64 = 32 * 1024 * 1024;
 
+// Collection references always use one portable filename below media/.
+pub fn local(name: &str) -> bool {
+    let Some(file) = name.strip_prefix("media/") else {
+        return false;
+    };
+    let stem = file
+        .split('.')
+        .next()
+        .unwrap()
+        .trim_end()
+        .to_ascii_uppercase();
+    !file.is_empty()
+        && !file.ends_with([' ', '.'])
+        && !file.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && !file.chars().any(|c| c.is_ascii_control())
+        && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        && !["COM", "LPT"].iter().any(|prefix| {
+            stem.strip_prefix(prefix).is_some_and(|n| {
+                matches!(
+                    n,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        })
+}
+
+#[test]
+fn portable_names() {
+    assert!(local("media/山 и лес.wav"));
+    for file in [
+        "../bad", r"..\bad", "NUL.wav", "com1.mp3", "x:stream", "a.", "b ", "a?b",
+    ] {
+        assert!(!local(&format!("media/{file}")));
+    }
+}
+
 pub fn attach(input: &mut Value, data: &Path) -> Result<Option<tempfile::TempPath>> {
     if input["op"] != "save" {
         return Ok(None);
@@ -14,9 +50,9 @@ pub fn attach(input: &mut Value, data: &Path) -> Result<Option<tempfile::TempPat
         return Ok(None);
     }
     let path = Path::new(name);
-    if let Some(file) = name.strip_prefix("media/") {
+    if name.starts_with("media/") {
         ensure!(
-            !file.contains('/') && data.join(name).is_file(),
+            local(name) && data.join(name).is_file(),
             "Missing collection audio"
         );
         return Ok(None);
@@ -39,7 +75,12 @@ pub fn attach(input: &mut Value, data: &Path) -> Result<Option<tempfile::TempPat
     );
     let dir = data.join("media");
     fs::create_dir_all(&dir)?;
-    if path.parent() == Some(dir.as_path()) {
+    if path.parent() == Some(dir.as_path())
+        && local(&format!(
+            "media/{}",
+            path.file_name().unwrap().to_string_lossy()
+        ))
+    {
         input["audio"] = json!(format!(
             "media/{}",
             path.file_name().unwrap().to_string_lossy()

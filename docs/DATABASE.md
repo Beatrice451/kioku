@@ -1,6 +1,6 @@
 # Коллекция и резервные копии
 
-По умолчанию Kioku хранит данные в `~/.local/share/kioku/`, настройки в `~/.config/kioku/config.toml`. Пути зависят от `XDG_DATA_HOME` и `XDG_CONFIG_HOME`.
+В Linux по умолчанию Kioku хранит данные в `~/.local/share/kioku/`, настройки в `~/.config/kioku/config.toml`. Пути зависят от `XDG_DATA_HOME` и `XDG_CONFIG_HOME`. [Пути Windows](WINDOWS.md).
 
 | Путь в каталоге данных | Содержимое |
 | --- | --- |

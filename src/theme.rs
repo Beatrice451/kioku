@@ -4,6 +4,7 @@ pub fn scheme_path() -> Option<PathBuf> {
     match env::var_os("KIOKU_SCHEME") {
         Some(path) if path.is_empty() => None,
         Some(path) => Some(path.into()),
+        None if cfg!(windows) => None,
         None => Some(xdg_base("XDG_STATE_HOME", ".local/state").join("caelestia/scheme.json")),
     }
 }
@@ -180,4 +181,35 @@ fn light_scheme_and_cached_colours() {
         palette(&json!({"mode":"light","colours":{"onSurface":"eeeeee"}})),
         json!({})
     );
+}
+
+// Preserve the system hue while meeting the same contrast checks as file themes.
+pub fn system(light: bool, accent: &str) -> Value {
+    let rgb = accent
+        .strip_prefix('#')
+        .filter(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .and_then(|s| u32::from_str_radix(s, 16).ok())
+        .unwrap_or(0x8070c0);
+    for step in 0..=20 {
+        let mix = |shift: u32| {
+            (((rgb >> shift) & 255u32) * (20 - step) + if light { 0 } else { 255 * step }) / 20
+        };
+        let primary = format!("#{:02x}{:02x}{:02x}", mix(16), mix(8), mix(0));
+        let result = palette(&json!({"mode":if light {"light"} else {"dark"},"primary":primary}));
+        if result["primary"].is_string() {
+            return result;
+        }
+    }
+    json!({})
+}
+
+#[test]
+fn native_colours() {
+    for light in [true, false] {
+        for accent in ["#ffffff", "#000000", "#0078d4", "invalid"] {
+            let p = system(light, accent);
+            assert!(p["primary"].is_string());
+            assert_eq!(p["surface"].is_string(), light);
+        }
+    }
 }

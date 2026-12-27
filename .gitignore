@@ -4,3 +4,5 @@
 *.pkg.tar.*
 /packaging/pkg/
 /packaging/src/
+
+/tests/linux-fixture/

@@ -449,7 +449,7 @@ fn install(store: &Store, p: &Pack, words: Option<&Path>) -> Result<()> {
         let path = dir.join(name);
         let label = format!("Downloading {name} ({}/{})", index + 1, p.files.len());
         run_step(
-            Command::new("curl").args([
+            platform::curl().args([
                 "-q",
                 "--fail",
                 "--silent",
@@ -499,8 +499,7 @@ fn build_pack(store: &Store, p: &Pack, words: Option<&Path>, dir: &Path) -> Resu
     ] {
         fs::write(dir.join(name), code)?;
     }
-    let mut cmd = Command::new("python3");
-    cmd.arg("-I");
+    let mut cmd = platform::python();
     match p.id {
         "words" | "common" => {
             cmd.args([

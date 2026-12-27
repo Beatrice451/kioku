@@ -13,6 +13,38 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QUrl>
+#include <QDir>
+#include <memory>
+#include <QStyleHints>
+#include <QPalette>
+
+QString local_url(const QString &path) {
+    return QUrl::fromLocalFile(QDir::fromNativeSeparators(path)).toString(QUrl::FullyEncoded);
+}
+
+QString local_path(const QString &url) {
+    const auto file = QUrl::fromEncoded(url.toUtf8());
+    return file.isLocalFile() ? QDir::fromNativeSeparators(file.toLocalFile()) : QString{};
+}
+
+class SystemTheme : public QObject {
+    Backend &backend;
+public:
+    explicit SystemTheme(Backend &b) : backend(b) {
+        qApp->installEventFilter(this);
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
+                this, &SystemTheme::refresh, Qt::QueuedConnection);
+        refresh();
+    }
+    void refresh() {
+        backend.systemPalette(QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Light,
+                              QGuiApplication::palette().accent().color().name());
+    }
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() == QEvent::ApplicationPaletteChange) refresh();
+        return false;
+    }
+};
 
 QString stage_image(const QString &source, const QString &crop) {
     static QTemporaryDir staging;
@@ -48,8 +80,16 @@ int launch(const QString &scheme) {
     int argc = 1;
     char name[] = "kioku";
     char *argv[] = {name, nullptr};
+#ifdef Q_OS_WIN
+    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
+        qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+#endif
     QGuiApplication app(argc, argv);
     Backend backend;
+#ifdef Q_OS_WIN
+    std::unique_ptr<SystemTheme> systemTheme;
+    if (scheme.isEmpty()) systemTheme = std::make_unique<SystemTheme>(backend);
+#endif
     // Writers may replace scheme.json by rename, invalidating the file watch.
     QFileSystemWatcher watcher;
     QTimer settle;
