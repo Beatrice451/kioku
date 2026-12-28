@@ -14,6 +14,8 @@ sudo pacman -S --needed base-devel rust lld qt6-base qt6-declarative qt6-multime
 kioku
 ```
 
+Пакет называется `kioku-srs`, команда запуска - `kioku`. Если раньше вы установили нашу сборку как `kioku`, при установке нового пакета подтвердите удаление старого в pacman. Коллекция и настройки сохранятся. Одноимённый пакет [kioku в AUR](https://aur.archlinux.org/packages/kioku) принадлежит другому проекту.
+
 Если Rust установлен через rustup, пакет `rust` можно пропустить. Сборка через [PKGBUILD](packaging/PKGBUILD) пока экспериментальная.
 
 Без установки можно запустить демо с временной коллекцией через `cargo run --locked -- --demo` или обычный режим через `cargo run --locked`.
