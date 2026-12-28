@@ -1,6 +1,7 @@
 [Setup]
 AppId={{9212EA63-ACEA-40AB-B434-6F86CE61D3D7}
 AppName=Kioku
+SetupIconFile=kioku.ico
 AppVersion={#Version}
 DefaultDirName={localappdata}\Programs\Kioku
 PrivilegesRequired=lowest

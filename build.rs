@@ -1,4 +1,19 @@
 fn main() {
+    println!("cargo:rerun-if-changed=packaging/kioku.png");
+    if std::env::var("TARGET").unwrap().ends_with("windows-msvc") {
+        println!("cargo:rerun-if-changed=packaging/windows/kioku.rc");
+        println!("cargo:rerun-if-changed=packaging/windows/kioku.ico");
+        let res = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("kioku.res");
+        let status = std::process::Command::new("rc.exe")
+            .current_dir("packaging/windows")
+            .args(["/nologo", "/fo"])
+            .arg(&res)
+            .arg("kioku.rc")
+            .status()
+            .expect("Run Cargo in a Visual Studio developer shell with the Windows SDK");
+        assert!(status.success(), "Could not compile the Kioku icon");
+        println!("cargo:rustc-link-arg-bin=kioku={}", res.display());
+    }
     println!("cargo:rerun-if-changed=tests/keyboard.h");
     cxx_qt_build::CxxQtBuilder::new()
         .qt_module("Quick")

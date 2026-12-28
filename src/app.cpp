@@ -2,6 +2,7 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -85,6 +86,8 @@ int launch(const QString &scheme) {
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
 #endif
     QGuiApplication app(argc, argv);
+    QGuiApplication::setDesktopFileName(QStringLiteral("kioku"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/packaging/kioku.png")));
     Backend backend;
 #ifdef Q_OS_WIN
     std::unique_ptr<SystemTheme> systemTheme;

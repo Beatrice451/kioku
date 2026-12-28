@@ -399,6 +399,14 @@ ApplicationWindow {
         audioOutput: AudioOutput {}
         onErrorOccurred: notice(errorString)
     }
+    component KiokuLogo: Image {
+        source: "qrc:/packaging/kioku.png"
+        fillMode: Image.PreserveAspectFit
+        sourceSize: Qt.size(width, height)
+        smooth: true
+        width: 30
+        height: 30
+    }
     component T: Text {
         color: fg
         font.family: face.name
@@ -560,11 +568,7 @@ ApplicationWindow {
             y: w.headerY + 6
             spacing: 10
             visible: rail.width > 170
-            Glyph {
-                icon: "cards"
-                width: 28
-                ink: w.accentColor
-            }
+            KiokuLogo {}
             T {
                 text: "Kioku"
                 font.pixelSize: 22
@@ -1689,6 +1693,12 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+                KiokuLogo {
+                    Layout.columnSpan: settingsContent.columns
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
                 }
                 T {
                     Layout.columnSpan: settingsContent.columns

@@ -10,4 +10,5 @@
 <file>qml/Blocks.js</file>
 <file>qml/Russian.js</file>
 <file>fonts/Manrope.ttf</file>
+<file>packaging/kioku.png</file>
 </qresource></RCC>

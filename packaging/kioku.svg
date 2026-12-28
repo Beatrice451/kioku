@@ -1,5 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<rect width="128" height="128" rx="35" fill="#292338"/>
-<rect x="55" y="22" width="46" height="69" rx="9" transform="rotate(15 78 56)" fill="#eab2cc"/>
-<rect x="25" y="35" width="53" height="71" rx="9" transform="rotate(-18 51 70)" fill="#c7b9fc" stroke="#292338" stroke-width="6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="113 100 1024 1024">
+  <title>Kioku</title>
+  <path fill="#c7b5fc" d="M829 206
+    C737 180 632 212 551 269
+    Q638 233 729 262
+    C555 302 331 490 412 695
+    Q408 625 440 564
+    C457 728 596 851 737 850
+    C912 849 1079 675 1039 440
+    C1168 724 1006 1012 745 1074
+    C480 1137 179 949 166 613
+    C155 358 379 136 625 136
+    Q739 136 829 206Z"/>
+  <circle fill="#ff91ac" cx="840" cy="420" r="171"/>
 </svg>
