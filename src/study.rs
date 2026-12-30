@@ -72,6 +72,41 @@ mod tests {
         Ok(db)
     }
     #[test]
+    fn local_midnight_resets_both_limits_and_expires_undo() -> Result<()> {
+        // Spring-forward and fall-back dates in America/New_York. Also run
+        // in other zones to catch UTC cutoffs and non-integral offsets.
+        for (month, day) in [(3, 8), (11, 1)] {
+            let at_midnight = |date: NaiveDate| {
+                date.and_hms_opt(0, 0, 0)
+                    .unwrap()
+                    .and_local_timezone(Local)
+                    .earliest()
+                    .unwrap()
+                    .timestamp()
+            };
+            let date = NaiveDate::from_ymd_opt(2026, month, day).unwrap();
+            let start = at_midnight(date);
+            let end = at_midnight(date.succ_opt().unwrap());
+            let db = setup()?;
+            db.execute(
+                "UPDATE cards SET due=?1,last=?1-86400,stability=1,difficulty=5,fast=1 WHERE id=2",
+                [start],
+            )?;
+            let mut q =
+                json!({"op":"rate","view":"review","id":1,"rating":3,"revision":0,"reviewLimit":1});
+            core::execute(&db, &q, start, 0.9, 1)?;
+            q["id"] = json!(2);
+            let last = core::execute(&db, &q, start + 1, 0.9, 1)?;
+            assert_eq!(allowances(&db, &q, end - 1, 1)?, (0, 0));
+            assert_eq!(allowances(&db, &q, end, 1)?, (1, 1));
+            assert_eq!(stats::history(&db, end, 0)?["undo"], 0);
+            let stale = json!({"op":"undo","review":last["undo"]});
+            assert!(core::execute(&db, &stale, end, 0.9, 1).is_err());
+            assert_eq!(stats::history(&db, end, 0)?["days"][89], 2);
+        }
+        Ok(())
+    }
+    #[test]
     fn sibling_midnight_learning_and_undo() -> Result<()> {
         let db = setup()?;
         let noon = chrono::Local::now()

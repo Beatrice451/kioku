@@ -180,12 +180,17 @@ pub fn execute(db: &Connection, q: &Value, now: i64, ret: f32, limit: i64) -> Re
             db.execute("UPDATE cards SET due=?,last=?,stability=?,difficulty=?,fast=?,revision=revision+1 WHERE id=?",params![now+t,now,x.memory.stability,x.memory.difficulty,x.memory.stability_fast,id])?;
         }
         "undo" => {
-            let (rid, card): (i64, i64) = db.query_row(
-                "SELECT id,card FROM reviews WHERE due IS NOT NULL ORDER BY id DESC LIMIT 1",
+            let (rid, card, at): (i64, i64, i64) = db.query_row(
+                "SELECT id,card,at FROM reviews WHERE due IS NOT NULL ORDER BY id DESC LIMIT 1",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
-            ensure!(Some(rid) == q["review"].as_i64(), "Review history changed");
+            ensure!(
+                Some(rid) == q["review"].as_i64()
+                    && at <= now
+                    && study::day(at)? == study::day(now)?,
+                "Review history changed"
+            );
             db.execute("UPDATE cards SET (due,last,stability,difficulty,fast)=(SELECT due,last,stability,difficulty,fast FROM reviews WHERE id=?), revision=revision+1 WHERE id=?",params![rid,card])?;
             db.execute("DELETE FROM reviews WHERE id=?", [rid])?;
             focus = card;
