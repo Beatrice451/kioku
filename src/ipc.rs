@@ -14,11 +14,11 @@ fn socket() -> Result<PathBuf> {
         dir.is_absolute() && dir.metadata()?.permissions().mode() & 0o077 == 0,
         "Expected private XDG_RUNTIME_DIR"
     );
-    Ok(dir.join("kioku.sock"))
+    Ok(dir.join("meguri-srs.sock"))
 }
 pub fn request(q: &Value) -> Result<Value> {
     if !env::args().any(|s| s == "--demo")
-        && env::var("KIOKU_NO_DAEMON").as_deref() != Ok("1")
+        && platform::setting("NO_DAEMON").as_deref() != Some("1")
         && let Ok(path) = socket()
         && path.exists()
     {

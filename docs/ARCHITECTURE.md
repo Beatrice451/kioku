@@ -1,6 +1,6 @@
 # Архитектура
 
-Kioku собирается как один пакет Rust. [build.rs](../build.rs) запускает CXX-Qt Builder. [ui.qrc](../ui.qrc) включает в сборку QML, JavaScript и шрифт Manrope.
+Meguri собирается как один пакет Rust. [build.rs](../build.rs) запускает CXX-Qt Builder. [ui.qrc](../ui.qrc) включает в сборку QML, JavaScript и шрифт Manrope.
 
 - [main.rs](../src/main.rs) выбирает режим запуска и открывает коллекцию.
 - [app.cpp](../src/app.cpp) создаёт приложение Qt и передаёт объект `Backend` в [Main.qml](../qml/Main.qml).

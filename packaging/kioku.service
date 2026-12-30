@@ -1,9 +1,0 @@
-[Unit]
-Description=Kioku local collection service
-
-[Service]
-ExecStart=/usr/bin/kioku --daemon
-Restart=on-failure
-
-[Install]
-WantedBy=default.target

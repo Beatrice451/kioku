@@ -1014,7 +1014,7 @@ pub fn transfer(db: &Connection, q: &Value) -> Result<Value> {
     if q["action"] == "export" {
         let t = get(db, text(q, "id"))?;
         let data = serde_json::to_vec_pretty(
-            &json!({"format":"kioku-template","version":1,"name":t["name"],"base":t["base"],"fields":t["fields"],"layout":t["layout"],"variants":t["variants"]}),
+            &json!({"format":"meguri-template","version":1,"name":t["name"],"base":t["base"],"fields":t["fields"],"layout":t["layout"],"variants":t["variants"]}),
         )?;
         ensure!(
             data.len() <= MAX_TEMPLATE as usize,
@@ -1043,7 +1043,10 @@ pub fn transfer(db: &Connection, q: &Value) -> Result<Value> {
         "Missing template layout"
     );
     ensure!(
-        t["format"] == "kioku-template" && t["version"] == 1,
+        matches!(
+            t["format"].as_str(),
+            Some("meguri-template" | "kioku-template")
+        ) && t["version"] == 1,
         "Unsupported template format."
     );
     validate(&t)?;
@@ -1093,6 +1096,11 @@ fn generation_and_portable_templates() -> Result<()> {
     assert!(transfer(&db, &export).is_err());
     let import = json!({"action":"import","path":path});
     let mut copy = transfer(&db, &import)?["draft"].clone();
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    assert_eq!(legacy["format"], "meguri-template");
+    legacy["format"] = json!("kioku-template");
+    fs::write(&path, serde_json::to_vec(&legacy)?)?;
+    assert_eq!(transfer(&db, &import)?["draft"], copy);
     assert_eq!(copy["id"], "");
     copy["name"] = json!("Copy");
     copy["action"] = json!("save");

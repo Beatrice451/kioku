@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Kioku's offline search index from JMdict.gz and JmdictFurigana.json.zip."""
+"""Build Meguri's offline search index from JMdict.gz and JmdictFurigana.json.zip."""
 import gzip
 import json
 import os

@@ -6,7 +6,7 @@
 
 Установите Visual Studio Build Tools 2022 с компонентами «Разработка классических приложений на C++» и Windows SDK, Rust stable x64 MSVC, Python 3.11+ и Qt 6.8.3 MSVC 2022 x64 с Qt Multimedia и Qt Image Formats. Для установщика нужен Inno Setup 6.3+ с русским языковым файлом.
 
-Распакуйте исходники в короткий путь, например `C:\src\kioku`. Откройте **Developer PowerShell for VS 2022** с инструментами x64 в корне проекта.
+Распакуйте исходники в короткий путь, например `C:\src\meguri-srs`. Откройте **Developer PowerShell for VS 2022** с инструментами x64 в корне проекта.
 
 ```powershell
 rustup default stable-x86_64-pc-windows-msvc
@@ -17,16 +17,20 @@ python packaging/windows/build.py --qt C:\Qt\6.8.3\msvc2022_64 --installer
 
 Результаты лежат в `target\windows`. ZIP распакуйте целиком в доступный для записи каталог. Установщик добавляет ярлык в меню «Пуск», по выбору ещё один на рабочий стол. Удаление через «Установленные приложения» оставляет данные пользователя.
 
-## Данные
+## Обновление с Kioku
+
+Закройте Kioku и сохраните полную резервную копию. Установщик Meguri использует прежний AppId. Для переносимой версии распакуйте ZIP в новую папку и скопируйте в неё старую папку `profile` целиком. Запускайте `meguri-srs.exe`. Старые [каталоги, архивы и шаблоны](DATABASE.md) поддерживаются.
+
+## Данные новой установки
 
 | Вариант | Коллекция, медиа и копии | Настройки |
 | --- | --- | --- |
-| Установка | `%LOCALAPPDATA%\kioku` | `%APPDATA%\kioku\config.toml` |
-| ZIP с portable.flag | `profile\data\kioku` рядом с программой | `profile\config\kioku\config.toml` |
+| Установка | `%LOCALAPPDATA%\meguri-srs` | `%APPDATA%\meguri-srs\config.toml` |
+| ZIP с portable.flag | `profile\data\meguri-srs` рядом с программой | `profile\config\meguri-srs\config.toml` |
 
-Наборы словарей и записей находятся в `kioku-dictionary` рядом с каталогом коллекции. Для скачивания используется системный `curl.exe`. Абсолютные пути `XDG_DATA_HOME` и `XDG_CONFIG_HOME` имеют приоритет в обоих вариантах. Для запуска из Cargo укажите в `KIOKU_PYTHON` полный путь к Python 3.14. В готовой сборке интерпретатор уже есть.
+Наборы словарей и записей находятся в `meguri-srs-dictionary` рядом с каталогом коллекции. Для скачивания используется системный `curl.exe`. Абсолютные пути `XDG_DATA_HOME` и `XDG_CONFIG_HOME` имеют приоритет в обоих вариантах. Для запуска из Cargo укажите в `MEGURI_PYTHON` полный путь к Python 3.14. В готовой сборке интерпретатор уже есть.
 
-Для [переноса](DATABASE.md) создайте полную копию `.kioku`. Сохраните текущую коллекцию на принимающем устройстве до восстановления. Настройки и скачанные наборы в архив не входят. При обновлении ZIP сохраните папку `profile`. Не ставьте установщик поверх переносимой версии.
+Для [переноса](DATABASE.md) создайте полную копию `.meguri`. Сохраните текущую коллекцию на принимающем устройстве до восстановления. Настройки и скачанные наборы в архив не входят. При обновлении ZIP сохраните папку `profile`. Не ставьте установщик поверх переносимой версии.
 
 ## Проверка
 
@@ -34,13 +38,13 @@ python packaging/windows/build.py --qt C:\Qt\6.8.3\msvc2022_64 --installer
 
 ```sh
 cargo build --locked
-python3 tests/transfer.py target/debug/kioku --export /tmp/kioku-linux
+python3 tests/transfer.py target/debug/meguri-srs --export /tmp/meguri-srs-linux
 ```
 
 Скопируйте полученный каталог в `tests\linux-fixture` на Windows до сборки или укажите его через `--source`. Если в архиве исходников уже есть эта папка, ничего копировать не нужно. После сборки верните каталог `target\windows\return` на Linux и выполните
 
 ```sh
-python3 tests/transfer.py target/debug/kioku --source /путь/к/return
+python3 tests/transfer.py target/debug/meguri-srs --source /путь/к/return
 ```
 
 Тест использует временные профили и сравнивает содержимое колод, заметок, карточек, историю, сведения импорта и контрольные суммы файлов. В GitHub Actions тот же цикл запускается вручную через **Test Windows x64 → Run workflow** после добавления workflow в основную ветку.

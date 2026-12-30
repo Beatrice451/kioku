@@ -1,7 +1,7 @@
 use super::*;
 pub fn scheme_path() -> Option<PathBuf> {
     // Demo data is temporary, but the desktop palette belongs to the session.
-    match env::var_os("KIOKU_SCHEME") {
+    match platform::setting_os("SCHEME") {
         Some(path) if path.is_empty() => None,
         Some(path) => Some(path.into()),
         None if cfg!(windows) => None,

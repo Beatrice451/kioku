@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a read-only Kanji index next to the Kioku vocabulary database."""
+"""Build a read-only Kanji index next to the Meguri vocabulary database."""
 from collections import defaultdict
 import gzip
 import json

@@ -35,7 +35,7 @@ fn root(key: &str, default: &str) -> PathBuf {
     if env::args().any(|a| a == "--demo") {
         return DEMO.get().unwrap().clone();
     }
-    xdg_base(key, default).join("kioku")
+    platform::profile(&xdg_base(key, default), key == "XDG_CONFIG_HOME")
 }
 use platform::base as xdg_base;
 fn run(q: &Value) -> Result<Value> {
@@ -198,7 +198,7 @@ fn run(q: &Value) -> Result<Value> {
             .and_then(|x| x.as_bool())
             .unwrap_or(false)
     );
-    let default_language = if demo && env::var("KIOKU_LANGUAGE").as_deref() == Ok("ru") {
+    let default_language = if demo && platform::setting("LANGUAGE").as_deref() == Some("ru") {
         "ru"
     } else {
         "en"
@@ -234,19 +234,19 @@ fn handle(input: &str) -> String {
 fn main() -> Result<()> {
     let temp = if env::args().any(|s| s == "--demo") {
         let d = tempfile::tempdir()?;
-        if matches!(env::var("KIOKU_PAGE").as_deref(), Ok("import" | "wizard")) {
+        if matches!(env::var("MEGURI_PAGE").as_deref(), Ok("import" | "wizard")) {
             fs::write(
                 d.path().join("lesson-03.tsv"),
                 "Expression\tKana\tEnglish\tTags\n食べる\tた||\tTo eat\tgenki/03\n水\tみず\tWater\tgenki/03\n飲む\tの|\tTo drink\tgenki/03\n",
             )?;
         }
         if matches!(
-            env::var("KIOKU_PAGE").as_deref(),
+            env::var("MEGURI_PAGE").as_deref(),
             Ok("anki-test" | "anki-preview" | "anki-card")
         ) {
-            fs::copy(env::var("KIOKU_TEST_APKG")?, d.path().join("sample.apkg"))?;
+            fs::copy(env::var("MEGURI_TEST_APKG")?, d.path().join("sample.apkg"))?;
         }
-        if env::var("KIOKU_PAGE").as_deref() == Ok("loadtest") {
+        if env::var("MEGURI_PAGE").as_deref() == Ok("loadtest") {
             use std::io::Write;
             let mut f = std::io::BufWriter::new(fs::File::create(d.path().join("large.tsv"))?);
             writeln!(f, "front\tmeaning")?;
@@ -292,7 +292,7 @@ fn main() -> Result<()> {
         }
         Some("stats" | "decks") => json!({"op":"list"}),
         _ => bail!(
-            "kioku [--demo] [palette | decks | stats | deck NAME | import ID FILE | anki-preview FILE | anki-import FILE DIGEST | backup | audit | restore FILE --confirm]"
+            "meguri-srs [--demo] [palette | decks | stats | deck NAME | import ID FILE | anki-preview FILE | anki-import FILE DIGEST | backup | audit | restore FILE --confirm]"
         ),
     };
     q["view"] = json!("summary");

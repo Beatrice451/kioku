@@ -13,7 +13,7 @@ import zipfile
 binary = Path(sys.argv[1]).resolve()
 root = Path(sys.argv[2]).resolve() / "package-test"
 root.mkdir()
-os.environ.update(XDG_DATA_HOME=str(root), XDG_CONFIG_HOME=str(root / "config"), KIOKU_NO_DAEMON="1")
+os.environ.update(XDG_DATA_HOME=str(root), XDG_CONFIG_HOME=str(root / "config"), MEGURI_NO_DAEMON="1")
 
 
 def run(*args, fail=False):
@@ -60,11 +60,11 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
 report = run("anki-preview", path)
 assert [report[k] for k in ("imported", "cards", "reviews", "media", "missing")] == [1, 3, 2, 2, 1], report
 run("anki-import", path, "stale", fail=True)
-assert run("stats")["cards"] == 0 and not list((root / "kioku/media").iterdir())
+assert run("stats")["cards"] == 0 and not list((root / "meguri-srs/media").iterdir())
 assert not (root / "ignored").exists()
 run("anki-import", path, report["digest"])
 assert run("anki-preview", path)["duplicates"] == 1
-with sqlite3.connect(root / "kioku/collection.db") as db:
+with sqlite3.connect(root / "meguri-srs/collection.db") as db:
     row = db.execute("select front,meaning,tags,custom from notes").fetchone()
     assert row[:3] == ("山", "Mountain", "noun lesson"), row
     assert "Rock & sky" in json.loads(row[3]).values()
@@ -79,5 +79,5 @@ run("restore", backup, "--confirm")
 assert run("audit") == {"references":2, "missing":[], "external":[]}
 assert run("anki-preview", path)["imported"] == 0
 assert run("stats")["cards"] == 3
-print("KIOKU_APKG_OK")
+print("MEGURI_APKG_OK")
 

@@ -1,6 +1,6 @@
 import QtQuick
 
-// Attached only to --demo with KIOKU_PAGE=loadtest. This exercises the real
+// Attached only to --demo with MEGURI_PAGE=loadtest. This exercises the real
 // Rust worker with a large TSV and keeps a GUI heartbeat while it runs.
 Item {
     property int ticks: 0
@@ -31,7 +31,7 @@ Item {
                 phase=3
             }else if(!loading&&phase===3){
                 if(db.total!==10020||db.cards.length)throw Error("Home snapshot")
-                console.log("KIOKU_LOAD_OK");phase=4;Qt.quit()
+                console.log("MEGURI_LOAD_OK");phase=4;Qt.quit()
             }
         }
     }

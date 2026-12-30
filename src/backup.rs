@@ -102,7 +102,7 @@ fn put(tx: &Connection, name: &str, path: &Path) -> Result<()> {
 pub fn export(db: &Connection, data: &Path) -> Result<PathBuf> {
     let dir = data.join("backups");
     let dest = dir.join(format!(
-        "Kioku-{}.kioku",
+        "Meguri-{}.meguri",
         chrono::Local::now().format("%Y%m%d-%H%M%S-%6f")
     ));
     let copy = NamedTempFile::new_in(&dir)?;
@@ -164,8 +164,9 @@ fn schema(db: &Connection) -> Result<Vec<String>> {
 }
 pub fn restore(db: &mut Connection, data: &Path, path: &Path) -> Result<PathBuf> {
     ensure!(
-        path.extension().is_some_and(|e| e == "kioku"),
-        "Choose a .kioku snapshot"
+        path.extension()
+            .is_some_and(|e| e == "meguri" || e == "kioku"),
+        "Choose a .meguri or .kioku snapshot"
     );
     let package = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     package.execute_batch("PRAGMA trusted_schema=OFF; BEGIN")?;

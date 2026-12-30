@@ -128,8 +128,8 @@ struct Store {
 impl Store {
     fn current() -> Self {
         Self {
-            root: xdg_base("XDG_DATA_HOME", ".local/share").join("kioku-dictionary"),
-            external: env::var_os("KIOKU_DICTIONARY").map(PathBuf::from),
+            root: platform::dictionary(&xdg_base("XDG_DATA_HOME", ".local/share")),
+            external: platform::setting_os("DICTIONARY").map(PathBuf::from),
         }
     }
     fn choices(&self) -> Result<Value> {
@@ -289,7 +289,13 @@ impl Store {
         if file.starts_with(self.folder(p)) {
             let dir = self.folder(p);
             ensure!(
-                fs::read_to_string(dir.join(".kioku"))? == p.id,
+                fs::read_to_string(dir.join(".meguri")).or_else(|e| {
+                    if e.kind() == std::io::ErrorKind::NotFound {
+                        fs::read_to_string(dir.join(".kioku"))
+                    } else {
+                        Err(e)
+                    }
+                })? == p.id,
                 "Not a managed resource"
             );
             let trash = tempfile::tempdir_in(self.root.join("packs"))?;
@@ -564,7 +570,7 @@ fn build_pack(store: &Store, p: &Pack, words: Option<&Path>, dir: &Path) -> Resu
         "Index verification failed"
     );
     drop(db);
-    fs::write(out.join(".kioku"), p.id)?;
+    fs::write(out.join(".meguri"), p.id)?;
     ensure!(
         !store.folder(p).exists(),
         "Resource directory already exists"
@@ -691,7 +697,7 @@ mod tests {
     fn online_catalog() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let s = store(&tmp);
-        for id in env::var("KIOKU_TEST_PACKS")
+        for id in env::var("MEGURI_TEST_PACKS")
             .unwrap_or("pitch".into())
             .split(',')
         {

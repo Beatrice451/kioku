@@ -27,7 +27,7 @@ static void testKeyboard(QQuickWindow *window) {
         if (window->property("expanded").toBool()) qFatal("Collapse sidebar failed");
         press(Qt::Key_F, Qt::ControlModifier);
         if (window->property("page").toInt() != 1) qFatal("Search failed");
-        qInfo("KIOKU_KEYS_OK");
+        qInfo("MEGURI_KEYS_OK");
         QCoreApplication::quit();
     });
     timer->start(40);
@@ -78,7 +78,7 @@ static void testDictionary(QQuickWindow *window) {
             if (pair() != "日本へようこそ。|Welcome to Japan.") qFatal("Example wrap failed");
             press(Qt::Key_Left, {}, Qt::AltModifier);
             if (pair() != "日本に住んでいます。|I live in Japan.") qFatal("Previous example failed");
-            qInfo("KIOKU_DICTIONARY_OK");
+            qInfo("MEGURI_DICTIONARY_OK");
             QCoreApplication::quit();
         });
     });
@@ -119,7 +119,7 @@ static void testLayoutDrag(QQuickWindow *window) {
         }
         if (!window->property("layoutOrder").toString().startsWith("divider,front,meaning"))
             qFatal("Layout shortcut failed");
-        qInfo("KIOKU_DRAG_OK");
+        qInfo("MEGURI_DRAG_OK");
         QCoreApplication::quit();
     });
     timer->start(100);
@@ -147,7 +147,7 @@ static void testTypedReview(QQuickWindow *window) {
             qFatal("Typed answer must reveal without rating");
         press(Qt::Key_3, "3");
         if (window->property("done").toInt() != 1) qFatal("Rating shortcut not restored");
-        qInfo("KIOKU_TYPED_OK");
+        qInfo("MEGURI_TYPED_OK");
         QCoreApplication::quit();
     });
     timer->start(60);

@@ -6,10 +6,10 @@
 
 ## Caelestia
 
-Kioku следит за `$XDG_STATE_HOME/caelestia/scheme.json` (обычно `~/.local/state/caelestia/scheme.json`). Другой путь можно задать через `KIOKU_SCHEME`. Команда `kioku palette` выводит принятые цвета.
+Meguri следит за `$XDG_STATE_HOME/caelestia/scheme.json` (обычно `~/.local/state/caelestia/scheme.json`). Другой путь можно задать через `MEGURI_SCHEME`. Команда `meguri-srs palette` выводит принятые цвета.
 
-Режим задаёт поле `mode`. Если его нет, Kioku сравнивает яркость `surface` и `onSurface`. [Проверка палитры](../src/theme.rs) учитывает контраст текста и фона. При ошибке чтения остаются предыдущие цвета. Переход занимает 300 мс.
+Режим задаёт поле `mode`. Если его нет, Meguri сравнивает яркость `surface` и `onSurface`. [Проверка палитры](../src/theme.rs) учитывает контраст текста и фона. При ошибке чтения остаются предыдущие цвета. Переход занимает 300 мс.
 
-Демо использует ту же палитру, что и обычный режим. Для встроенных цветов запустите `KIOKU_SCHEME="" cargo run --locked -- --demo`.
+Демо использует ту же палитру, что и обычный режим. Для встроенных цветов запустите `MEGURI_SCHEME="" cargo run --locked -- --demo`.
 
 [Светлая тема](screenshots/light.jpg) · [Узкое окно](screenshots/small.png) · [Настройки клавиш](screenshots/keys.png)

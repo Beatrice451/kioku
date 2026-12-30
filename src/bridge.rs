@@ -5,7 +5,7 @@ mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
-        include!("kioku/src/app.h");
+        include!("meguri-srs/src/app.h");
         fn stage_image(source: &QString, crop: &QString) -> QString;
         fn local_url(path: &QString) -> QString;
         fn local_path(url: &QString) -> QString;

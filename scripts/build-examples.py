@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a separate Kioku example index from JMdict_e_examp.gz and examples.utf.gz."""
+"""Build a separate Meguri example index from JMdict_e_examp.gz and examples.utf.gz."""
 from collections import defaultdict
 import gzip
 import os

@@ -1,11 +1,11 @@
 import QtQuick
 import QtTest
 import "../qml/Blocks.js" as Blocks
-import "../qml" as Kioku
+import "../qml" as Meguri
 
 TestCase {
     name: "Pitch"
-    Kioku.Pitch {
+    Meguri.Pitch {
         id: graph
         width: 320
         ink: "white"

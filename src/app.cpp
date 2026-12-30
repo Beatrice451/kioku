@@ -1,4 +1,4 @@
-#include "kioku/src/bridge.cxxqt.h"
+#include "meguri-srs/src/bridge.cxxqt.h"
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
@@ -79,15 +79,16 @@ QString stage_image(const QString &source, const QString &crop) {
 
 int launch(const QString &scheme) {
     int argc = 1;
-    char name[] = "kioku";
+    char name[] = "meguri-srs";
     char *argv[] = {name, nullptr};
 #ifdef Q_OS_WIN
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
 #endif
     QGuiApplication app(argc, argv);
-    QGuiApplication::setDesktopFileName(QStringLiteral("kioku"));
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/packaging/kioku.png")));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Meguri"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("meguri-srs"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/packaging/meguri-srs.png")));
     Backend backend;
 #ifdef Q_OS_WIN
     std::unique_ptr<SystemTheme> systemTheme;
@@ -118,18 +119,18 @@ int launch(const QString &scheme) {
     }
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.rootContext()->setContextProperty("initialPage",qEnvironmentVariable("KIOKU_PAGE"));
-    engine.rootContext()->setContextProperty("testImage",qEnvironmentVariable("KIOKU_TEST_IMAGE"));
+    engine.rootContext()->setContextProperty("initialPage",qEnvironmentVariable("MEGURI_PAGE"));
+    engine.rootContext()->setContextProperty("testImage",qEnvironmentVariable("MEGURI_TEST_IMAGE"));
     engine.load(QUrl("qrc:/qml/Main.qml"));
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-    if (qEnvironmentVariable("KIOKU_PAGE") == "study-keys") testTypedReview(window);
-    if (qEnvironmentVariable("KIOKU_PAGE") == "keyboard") testKeyboard(window);
-    if (qEnvironmentVariable("KIOKU_PAGE") == "dictionary-test") testDictionary(window);
-    if (qEnvironmentVariable("KIOKU_PAGE") == "layout-drag") testLayoutDrag(window);
-    const auto path = qEnvironmentVariable("KIOKU_SCREENSHOT");
+    if (qEnvironmentVariable("MEGURI_PAGE") == "study-keys") testTypedReview(window);
+    if (qEnvironmentVariable("MEGURI_PAGE") == "keyboard") testKeyboard(window);
+    if (qEnvironmentVariable("MEGURI_PAGE") == "dictionary-test") testDictionary(window);
+    if (qEnvironmentVariable("MEGURI_PAGE") == "layout-drag") testLayoutDrag(window);
+    const auto path = qEnvironmentVariable("MEGURI_SCREENSHOT");
     if (!path.isEmpty() && qGuiApp->platformName() == "offscreen") {
-        const auto size = qEnvironmentVariable("KIOKU_SIZE").split('x');
+        const auto size = qEnvironmentVariable("MEGURI_SIZE").split('x');
         if (size.size() == 2 && size[0].toInt() >= window->minimumWidth()
             && size[1].toInt() >= window->minimumHeight()) {
             const QSize viewport(size[0].toInt(), size[1].toInt());

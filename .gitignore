@@ -1,6 +1,6 @@
 /target/
 /pkg/
-/src/kioku-*
+/src/meguri-srs-*
 *.pkg.tar.*
 /packaging/pkg/
 /packaging/src/

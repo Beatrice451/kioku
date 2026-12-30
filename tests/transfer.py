@@ -22,16 +22,18 @@ def fingerprint(profile):
 
 
 def check(binary, work, source=None, export=None):
-    env = dict(os.environ, KIOKU_NO_DAEMON="1", XDG_CONFIG_HOME=str(work / "config"),
+    env = dict(os.environ, MEGURI_NO_DAEMON="1", XDG_CONFIG_HOME=str(work / "config"),
                XDG_STATE_HOME=str(work / "state"), XDG_DATA_HOME=str(work / "destination"))
     if source:
-        archive = source / "test.kioku"
+        archive = source / "test.meguri"
+        if not archive.exists():
+            archive = source / "test.kioku"
         expected = (source / "digest.txt").read_text().strip()
     else:
         subprocess.run([sys.executable, Path(__file__).with_name("test_apkg.py"), binary, work],
                        env=env, check=True, timeout=120)
-        profile = work / "package-test/kioku"
-        archive, = (profile / "backups").glob("*.kioku")
+        profile = work / "package-test/meguri-srs"
+        archive, = (profile / "backups").glob("*.meguri")
         expected = fingerprint(profile)
 
     def cli(*args):
@@ -40,14 +42,14 @@ def check(binary, work, source=None, export=None):
     cli("restore", archive.resolve(), "--confirm")
     if cli("audit") != {"references": 2, "missing": [], "external": []}:
         raise RuntimeError("Missing or external media")
-    actual = fingerprint(work / "destination/kioku")
+    actual = fingerprint(work / "destination/meguri-srs")
     if actual != expected:
         raise RuntimeError("Collection or media changed during transfer")
     if export:
         export.mkdir(parents=True, exist_ok=False)
-        shutil.copyfile(cli("backup")["saved"], export / "test.kioku")
+        shutil.copyfile(cli("backup")["saved"], export / "test.meguri")
         (export / "digest.txt").write_text(actual + "\n")
-    print("KIOKU_TRANSFER_OK", actual)
+    print("MEGURI_TRANSFER_OK", actual)
 
 
 if __name__ == "__main__":
@@ -56,5 +58,5 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path)
     parser.add_argument("--export", type=Path)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="Kioku тест # ") as folder:
+    with tempfile.TemporaryDirectory(prefix="Meguri тест # ") as folder:
         check(args.binary.resolve(), Path(folder).resolve(), args.source, args.export)

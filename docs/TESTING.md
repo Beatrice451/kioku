@@ -18,7 +18,7 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunn
 
 Проверки в `tests/smoke.sh` охватывают создание масок, обрезку изображения, пропуски и ввод ответа. Вручную проверьте вставку из буфера обмена, перетаскивание и масштабирование схемы по [инструкции](STUDY.md).
 
-Команда `bash scripts/check-environment.sh --demo` выводит сведения о Qt, Wayland, шрифтах и палитре, затем запускает демо. Для проверки со встроенными цветами используйте `KIOKU_SCHEME="" target/debug/kioku --demo`.
+Команда `bash scripts/check-environment.sh --demo` выводит сведения о Qt, Wayland, шрифтах и палитре, затем запускает демо. Для проверки со встроенными цветами используйте `MEGURI_SCHEME="" target/debug/meguri-srs --demo`.
 
 Проверьте узкое окно и режим Zen. Введите 今日の天気 через IME, добавьте [чтение и аудио](JAPANESE.md). Сохраните заметку, найдите её через `Ctrl+F` и начните занятие. Проверьте звук, отмену оценки и смену темы.
 
@@ -28,14 +28,14 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software /usr/lib/qt6/bin/qmltestrunn
 shots=$(mktemp -d)
 for page in home small review editor; do
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-    KIOKU_PAGE="$page" KIOKU_SCREENSHOT="$shots/$page.png" target/debug/kioku --demo
+    MEGURI_PAGE="$page" MEGURI_SCREENSHOT="$shots/$page.png" target/debug/meguri-srs --demo
 done
 printf '%s\n' "$shots"
 ```
 
-Для снимков русской версии демо задайте `KIOKU_LANGUAGE=ru`. Проверьте смену языка в настройках и сохранение названий колод и полей. Демо хранит настройки только до выхода.
+Для снимков русской версии демо задайте `MEGURI_LANGUAGE=ru`. Проверьте смену языка в настройках и сохранение названий колод и полей. Демо хранит настройки только до выхода.
 
-Для проверки масштаба задайте `QT_SCALE_FACTOR=1.5`. При съёмке через Qt offscreen переменная `KIOKU_SIZE=520x520` меняет размер уже открытого окна перед снимком.
+Для проверки масштаба задайте `QT_SCALE_FACTOR=1.5`. При съёмке через Qt offscreen переменная `MEGURI_SIZE=520x520` меняет размер уже открытого окна перед снимком.
 
 Команда `bash tests/responsive.sh "$shots"` сохраняет снимки при разных размерах окна и масштабе 100% и 150%. Скрипт проверяет размер PNG и сообщения QML. Вручную проверьте отступы, видимость кнопок, длинные названия и прокрутку ответа.
 
@@ -47,11 +47,11 @@ printf '%s\n' "$shots"
 profile=$(mktemp -d)
 printf '%s\n' "$profile"
 (
-    export KIOKU_NO_DAEMON=1 XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config"
-    target/debug/kioku deck Genki
-    target/debug/kioku import 1 examples.tsv
-    target/debug/kioku
-    target/debug/kioku
+    export MEGURI_NO_DAEMON=1 XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config"
+    target/debug/meguri-srs deck Genki
+    target/debug/meguri-srs import 1 examples.tsv
+    target/debug/meguri-srs
+    target/debug/meguri-srs
 )
 ```
 

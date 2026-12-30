@@ -15,7 +15,7 @@ jobs:
       - run: |
           rustup default stable
           cargo build --locked
-          python3 tests/transfer.py target/debug/kioku --export target/linux
+          python3 tests/transfer.py target/debug/meguri-srs --export target/linux
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: linux-checker
-          path: target/debug/kioku
+          path: target/debug/meguri-srs
           if-no-files-found: error
 
   windows:
@@ -52,7 +52,7 @@ jobs:
           python packaging/windows/build.py --installer
       - uses: actions/upload-artifact@v4
         with:
-          name: Kioku-windows-x64
+          name: Meguri-windows-x64
           path: |
             target/windows/*.zip
             target/windows/*-setup.exe
@@ -81,5 +81,5 @@ jobs:
           name: windows-test
           path: target/returned
       - run: |
-          chmod +x target/debug/kioku
-          python3 tests/transfer.py target/debug/kioku --source target/returned
+          chmod +x target/debug/meguri-srs
+          python3 tests/transfer.py target/debug/meguri-srs --source target/returned

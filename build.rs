@@ -1,18 +1,19 @@
 fn main() {
-    println!("cargo:rerun-if-changed=packaging/kioku.png");
+    println!("cargo:rerun-if-changed=packaging/meguri-srs.png");
     if std::env::var("TARGET").unwrap().ends_with("windows-msvc") {
-        println!("cargo:rerun-if-changed=packaging/windows/kioku.rc");
-        println!("cargo:rerun-if-changed=packaging/windows/kioku.ico");
-        let res = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("kioku.res");
+        println!("cargo:rerun-if-changed=packaging/windows/meguri-srs.rc");
+        println!("cargo:rerun-if-changed=packaging/windows/meguri-srs.ico");
+        let res =
+            std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("meguri-srs.res");
         let status = std::process::Command::new("rc.exe")
             .current_dir("packaging/windows")
             .args(["/nologo", "/fo"])
             .arg(&res)
-            .arg("kioku.rc")
+            .arg("meguri-srs.rc")
             .status()
             .expect("Run Cargo in a Visual Studio developer shell with the Windows SDK");
-        assert!(status.success(), "Could not compile the Kioku icon");
-        println!("cargo:rustc-link-arg-bin=kioku={}", res.display());
+        assert!(status.success(), "Could not compile the Meguri icon");
+        println!("cargo:rustc-link-arg-bin=meguri-srs={}", res.display());
     }
     println!("cargo:rerun-if-changed=tests/keyboard.h");
     cxx_qt_build::CxxQtBuilder::new()

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Kioku
+Name=Meguri
 Comment=Practice flashcards with spaced repetition
 Comment[ru]=Интервальное повторение карточек
-Exec=kioku
-Icon=kioku
+Exec=meguri-srs
+Icon=meguri-srs
 Categories=Education;Languages;
 Terminal=false

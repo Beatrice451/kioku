@@ -1,4 +1,4 @@
-"""Build, test and package Kioku from an x64 MSVC developer shell."""
+"""Build, test and package Meguri from an x64 MSVC developer shell."""
 import argparse
 import hashlib
 import os
@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
-NAME = f"Kioku-{VERSION}-windows-x64"
+NAME = f"Meguri-{VERSION}-windows-x64"
 PYTHON = "https://www.python.org/ftp/python/3.14.6/python-3.14.6-embed-amd64.zip"
 SHA256 = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 
@@ -40,8 +40,8 @@ def embed(stage, archive):
 
 
 def deploy(stage, qt, archive):
-    exe = stage / "kioku.exe"
-    shutil.copy2(ROOT / "target/release/kioku.exe", exe)
+    exe = stage / "meguri-srs.exe"
+    shutil.copy2(ROOT / "target/release/meguri-srs.exe", exe)
     run(qt / "bin/windeployqt.exe", "--release", "--qmldir", ROOT / "qml",
         "--no-compiler-runtime", exe)
     (stage / "qt.conf").write_text("[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\n")
@@ -69,7 +69,7 @@ def deploy(stage, qt, archive):
 def smoke(exe, work, source, export):
     # No Qt SDK, developer Python, personal preferences or display access.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("KIOKU_", "QT_", "QML", "PYTHON", "XDG_"))}
+           if not k.startswith(("MEGURI_", "KIOKU_", "QT_", "QML", "PYTHON", "XDG_"))}
     system = Path(env["SYSTEMROOT"])
     env.update(PATH=os.pathsep.join(map(str, [exe.parent, system / "System32", system])),
                APPDATA=str(work / "Roaming"), LOCALAPPDATA=str(work / "Local"),
@@ -80,7 +80,7 @@ def smoke(exe, work, source, export):
         "import compression.zstd, ctypes, sqlite3, xml.etree.ElementTree, zipfile", env=env)
     for page in ["home", "review", "editor"]:
         shot = work / (page + ".png")
-        run(exe, "--demo", env=dict(env, KIOKU_SCREENSHOT=str(shot), KIOKU_PAGE=page),
+        run(exe, "--demo", env=dict(env, MEGURI_SCREENSHOT=str(shot), MEGURI_PAGE=page),
             timeout=30)
         if require(shot).stat().st_size < 1024:
             raise RuntimeError("Empty screenshot")
@@ -90,11 +90,11 @@ def smoke(exe, work, source, export):
         run(*transfer, "--source", source, "--export", export, env=env)
     # Check installed and portable defaults separately, outside the payload.
     run(exe, "stats", env=env, stdout=subprocess.PIPE)
-    require(work / "Local/kioku/collection.db")
+    require(work / "Local/meguri-srs/collection.db")
     marker = exe.parent / "portable.flag"
     marker.touch()
     run(exe, "stats", env=env, stdout=subprocess.PIPE)
-    require(exe.parent / "profile/data/kioku/collection.db")
+    require(exe.parent / "profile/data/meguri-srs/collection.db")
     marker.unlink()
     shutil.rmtree(exe.parent / "profile")
 
@@ -105,8 +105,8 @@ def portable(stage, dest):
     with zipfile.ZipFile(dest, "x", zipfile.ZIP_DEFLATED) as out:
         for path in sorted(stage.rglob("*")):
             if path.is_file():
-                out.write(path, Path("Kioku") / path.relative_to(stage))
-        out.writestr("Kioku/portable.flag", "")
+                out.write(path, Path("meguri-srs") / path.relative_to(stage))
+        out.writestr("meguri-srs/portable.flag", "")
 
 
 def main():
@@ -130,9 +130,9 @@ def main():
     with tempfile.TemporaryDirectory(dir=dist) as temp:
         work = Path(temp)
         env = dict(os.environ, XDG_DATA_HOME=str(work / "data"), XDG_CONFIG_HOME=str(work / "config"),
-                   XDG_STATE_HOME=str(work / "state"), KIOKU_NO_DAEMON="1", QT_QPA_PLATFORM="offscreen")
+                   XDG_STATE_HOME=str(work / "state"), MEGURI_NO_DAEMON="1", QT_QPA_PLATFORM="offscreen")
         run("cargo", "test", "--release", "--locked", env=env)
-        stage = work / "Kioku"
+        stage = work / "meguri-srs"
         stage.mkdir()
         exe = deploy(stage, qt, args.python_zip)
         source = args.source.resolve() if args.source else ROOT / "tests/linux-fixture"
@@ -143,7 +143,7 @@ def main():
             compiler = shutil.which("ISCC") or require(
                 Path(os.environ["ProgramFiles(x86)"]) / "Inno Setup 6/ISCC.exe")
             run(compiler, f"/DPayload={stage}", f"/DVersion={VERSION}", f"/O{work}",
-                f"/F{NAME}-setup", ROOT / "packaging/windows/kioku.iss")
+                f"/F{NAME}-setup", ROOT / "packaging/windows/meguri-srs.iss")
         for artifact in work.glob(NAME + "*"):
             artifact.replace(dist / artifact.name)
             print(dist / artifact.name)

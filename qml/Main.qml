@@ -43,7 +43,7 @@ ApplicationWindow {
     height: 760
     minimumWidth: 520
     minimumHeight: 520
-    title: db.demo ? w.t("Kioku — Demo") : "Kioku"
+    title: db.demo ? w.t("Meguri — Demo") : "Meguri"
     readonly property var theme: JSON.parse(backend.schemeJson || "{}")
     component ThemeFade: ColorAnimation {
         duration: 300
@@ -399,8 +399,8 @@ ApplicationWindow {
         audioOutput: AudioOutput {}
         onErrorOccurred: notice(errorString)
     }
-    component KiokuLogo: Image {
-        source: "qrc:/packaging/kioku.png"
+    component MeguriLogo: Image {
+        source: "qrc:/packaging/meguri-srs.png"
         fillMode: Image.PreserveAspectFit
         sourceSize: Qt.size(width, height)
         smooth: true
@@ -568,9 +568,9 @@ ApplicationWindow {
             y: w.headerY + 6
             spacing: 10
             visible: rail.width > 170
-            KiokuLogo {}
+            MeguriLogo {}
             T {
-                text: "Kioku"
+                text: "Meguri"
                 font.pixelSize: 22
                 weight: 755
             }
@@ -694,7 +694,7 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 5
                         T {
-                            text: !db.decks.length ? w.t("Welcome to Kioku") : w.t("Today’s review")
+                            text: !db.decks.length ? w.t("Welcome to Meguri") : w.t("Today’s review")
                             font.pixelSize: 16
                             color: w.accentColor
                             weight: 625
@@ -1694,7 +1694,7 @@ ApplicationWindow {
                         }
                     }
                 }
-                KiokuLogo {
+                MeguriLogo {
                     Layout.columnSpan: settingsContent.columns
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: 42
@@ -1702,7 +1702,7 @@ ApplicationWindow {
                 }
                 T {
                     Layout.columnSpan: settingsContent.columns
-                    text: "Kioku  0.1.0 beta 1    ·    " + (db.demo ? w.t("Demo collection") : w.t("Local collection"))
+                    text: "Meguri  0.1.0 beta 1    ·    " + (db.demo ? w.t("Demo collection") : w.t("Local collection"))
                         + w.t("\nPitch: Uros O. (Kanjium)   ·   Audio: Tofugu & WaniKani   ·   CC BY-SA 4.0")
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true
@@ -3249,8 +3249,8 @@ ApplicationWindow {
     }
     FileDialog {
         id: restorePicker
-        title: w.t("Choose your Kioku backup")
-        nameFilters: [w.t("Kioku backups (*.kioku)")]
+        title: w.t("Choose your Meguri backup")
+        nameFilters: [w.t("Meguri backups (*.meguri *.kioku)")]
         onAccepted: jobs.askRestore(fromFile(selectedFile))
     }
     FileDialog {
@@ -3271,14 +3271,14 @@ ApplicationWindow {
     FileDialog {
         id: readTemplate
         title: w.t("Import a template")
-        nameFilters: [w.t("Kioku template (*.json)")]
+        nameFilters: [w.t("Meguri template (*.json)")]
         onAccepted: designer.transfer("import",selectedFile)
     }
     FileDialog {
         id: writeTemplate
         property string templateId
         title: w.t("Export to a new file")
-        nameFilters: [w.t("Kioku template (*.json)")]
+        nameFilters: [w.t("Meguri template (*.json)")]
         defaultSuffix: "json"
         fileMode: FileDialog.SaveFile
         onAccepted: designer.transfer("export",selectedFile)
@@ -4633,7 +4633,7 @@ ApplicationWindow {
                     return;
                 }
                 library.packs = r.packs;
-                library.message = r.external ? w.t("KIOKU_DICTIONARY overrides the resource manager: ") + r.external
+                library.message = r.external ? w.t("External dictionary overrides the resource manager: ") + r.external
                     : action === "download" ? library.current + w.t(" installed.")
                     : action === "remove" ? library.current + w.t(" removed.")
                     : "";
@@ -4813,14 +4813,14 @@ ApplicationWindow {
         }
         function askRestore(file) {
             path = file;
-            show(w.t("Replace this collection?"), w.t("Restore only your own backups. Current notes and review history will be replaced. Kioku saves a safety copy first. Existing audio files stay in place.\n\n") + file, "restore");
+            show(w.t("Replace this collection?"), w.t("Restore only your own backups. Current notes and review history will be replaced. Meguri saves a safety copy first. Existing audio files stay in place.\n\n") + file, "restore");
         }
         function run(q, title) {
             if (busy)
                 return;
             busy = true;
             operation = q.op;
-            show(title, w.t("Please keep Kioku open until this finishes."));
+            show(title, w.t("Please keep Meguri open until this finishes."));
             q.view = "summary";
             backend.submit(--jobId, JSON.stringify(q));
         }
@@ -4847,7 +4847,7 @@ ApplicationWindow {
                     jobs.show(w.t("Full backup saved"), w.t("Copy this file to another device to transfer the collection and its audio.\n\n") + r.saved);
                 } else if (r.previous) {
                     if (jobs.testing)
-                        console.log("KIOKU_RESTORE_OK");
+                        console.log("MEGURI_RESTORE_OK");
                     jobs.show(w.t("Collection restored"), w.t("Safety copy of the previous database\n\n") + r.previous);
                     refresh();
                 } else if (Array.isArray(r.missing)) {
@@ -4867,12 +4867,12 @@ ApplicationWindow {
                         draftPreview.turn(0,true);
                         if (!draftFace.rendered.length || !draftPreview.note.attachments.length)
                             throw Error(w.t("Missing imported field"));
-                        console.log("KIOKU_ANKI_OK");
+                        console.log("MEGURI_ANKI_OK");
                         if (initialPage === "anki-test") Qt.callLater(Qt.quit);
                         return;
                     }
                     if (initialPage === "wizard" && db.demo && r.total === 22 && r.imported === 2) {
-                        console.log("KIOKU_IMPORT_OK");
+                        console.log("MEGURI_IMPORT_OK");
                         Qt.quit();
                     }
                     refresh();
@@ -6332,7 +6332,7 @@ ApplicationWindow {
                 if (!draftPreview.back) throw Error("No answer");
                 draftPreview.close();
                 if (!call(editor.snapshot(true))) throw Error("Cloze save failed");
-                console.log("KIOKU_STUDY_OK");
+                console.log("MEGURI_STUDY_OK");
                 Qt.quit();
             }
             return;
@@ -6349,7 +6349,7 @@ ApplicationWindow {
                         JSON.stringify(db.templates) !== original || db.decks[0].name !== first)
                     throw Error("Language switch failed");
             }
-            console.log("KIOKU_LANGUAGE_OK");
+            console.log("MEGURI_LANGUAGE_OK");
             Qt.quit();
             return;
         }
@@ -6382,7 +6382,7 @@ ApplicationWindow {
                         batch.preview();
                     } else {
                         if (!db.cards[0].siblings[0].paused) throw Error("Suspend failed");
-                        console.log("KIOKU_BULK_OK");
+                        console.log("MEGURI_BULK_OK");
                         Qt.callLater(Qt.quit);
                     }
                 });
@@ -6402,7 +6402,7 @@ ApplicationWindow {
                 if (draftFace.rendered[0].value !== "Japan") throw Error("Draft reverse");
                 draftPreview.close();
                 if (fields.field(0).text !== "日本") throw Error("Lost draft");
-                console.log("KIOKU_DRAFT_OK");
+                console.log("MEGURI_DRAFT_OK");
                 Qt.callLater(Qt.quit);
             }
             return;
@@ -6445,7 +6445,7 @@ ApplicationWindow {
                 queue = [{kind:"Vocabulary",front:"日本",reading:"に|ほん",meaning:"Japan",reverse:reading.slot}];
                 revealed = true;
                 if (answer.rendered[0].key !== "reading") throw Error("Wrong variant");
-                console.log("KIOKU_CARDS_OK");
+                console.log("MEGURI_CARDS_OK");
                 Qt.callLater(Qt.quit);
             }
             return;
@@ -6516,7 +6516,7 @@ ApplicationWindow {
                 page = 4;
                 queue = [{kind:"Vocabulary", front:"日本", reading:"に|ほん", meaning:"Japan",ru:"Япония"}];
                 if (answer.rendered[0].key === "ru" && answer.rendered[1].ruby && Blocks.rows(answer.rendered)[0].length === 2)
-                    console.log("KIOKU_LAYOUT_OK");
+                    console.log("MEGURI_LAYOUT_OK");
                 Qt.callLater(Qt.quit);
             }
             return;
@@ -6584,14 +6584,14 @@ ApplicationWindow {
             editor.save();
             const check = JSON.parse(backend.request(JSON.stringify({op:"list",view:"browse",search:"Memory"})));
             if (check.cards.some(c => c.kind === id && c.meaning === "edited" && !c.custom[key]))
-                console.log("KIOKU_TEMPLATES_OK");
+                console.log("MEGURI_TEMPLATES_OK");
             Qt.callLater(Qt.quit);
             return;
         }
 
         if (initialPage === "palette-test") {
-            surfaceColorChanged.connect(() => console.log("KIOKU_FRAME", String(surfaceColor)));
-            console.log("KIOKU_PALETTE_READY", String(surfaceColor));
+            surfaceColorChanged.connect(() => console.log("MEGURI_FRAME", String(surfaceColor)));
+            console.log("MEGURI_PALETTE_READY", String(surfaceColor));
         }
         if (initialPage.startsWith("kanji")) {
             if (initialPage === "kanji-small") {
@@ -6616,7 +6616,7 @@ ApplicationWindow {
                             && diagram.current === 1 && diagram.lines[0][96].y > 80
                             && fields.field(0).text === "水" && fields.field(4).text === "スイ"
                             && fields.field(5).text === "みず")
-                            console.log("KIOKU_KANJI_OK");
+                            console.log("MEGURI_KANJI_OK");
                         Qt.quit();
                     });
             }
@@ -6799,7 +6799,7 @@ ApplicationWindow {
                 undo();
                 if (card.front !== "雪" || done !== 0)
                     throw Error("undo");
-                console.log("KIOKU_SMOKE_OK");
+                console.log("MEGURI_SMOKE_OK");
             });
     }
 }
