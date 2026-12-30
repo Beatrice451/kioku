@@ -1,5 +1,6 @@
 // Invoked only by the isolated demo's keyboard scenario.
 #include <QKeyEvent>
+#include <QInputMethodEvent>
 
 static void testKeyboard(QQuickWindow *window) {
     auto timer = new QTimer(window);
@@ -53,6 +54,15 @@ static void testDictionary(QQuickWindow *window) {
             press(Qt::Key_A, {}, Qt::ControlModifier);
             for (auto ch : text) press(ch.toUpper().unicode(), QString(ch));
         };
+        // Emulate IME composition without changing the desktop input method.
+        press(Qt::Key_A, {}, Qt::ControlModifier);
+        QInputMethodEvent preedit(QStringLiteral("きょうのてんき"), {});
+        QCoreApplication::sendEvent(prompt, &preedit);
+        QInputMethodEvent commit;
+        commit.setCommitString(QStringLiteral("今日の天気"));
+        QCoreApplication::sendEvent(prompt, &commit);
+        if (!prompt->hasActiveFocus() || prompt->property("text").toString() != "今日の天気")
+            qFatal("Japanese input method commit failed");
         type("hashi");
         press(Qt::Key_Escape);
         if (!prompt->hasActiveFocus()) qFatal("Esc closed the editor");

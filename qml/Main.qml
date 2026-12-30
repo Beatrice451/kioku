@@ -947,8 +947,21 @@ ApplicationWindow {
                             anchors.right: parent.right
                             anchors.rightMargin: 9
                             anchors.verticalCenter: parent.verticalCenter
-                            icon: "more"
+                            id: deckOptions
                             tip: w.t("Deck options")
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Repeater {
+                                    model: 3
+                                    Rectangle {
+                                        width: 3
+                                        height: 3
+                                        radius: 1.5
+                                        color: deckOptions.ink
+                                    }
+                                }
+                            }
                             ink: dim
                             onClicked: deckDialog(modelData.id)
                         }

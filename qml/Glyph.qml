@@ -18,7 +18,6 @@ Item {
             go: "M4 12H20M13 5L20 12L13 19",
             back: "M20 12H4M11 5L4 12L11 19",
             close: "M5 5L19 19M5 19L19 5",
-            more: "M11 4H13M11 12H13M11 20H13",
             clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14",
             calendar: "M3 6Q3 4 5 4H19Q21 4 21 6V19Q21 21 19 21H5Q3 21 3 19ZM3 9H21M8 2V6M16 2V6",
             zen: "M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15",
