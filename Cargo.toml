@@ -1,7 +1,7 @@
 [workspace]
 [package]
 name="meguri-srs"
-version="0.1.0-beta.1"
+version="0.1.0"
 edition="2024"
 [dependencies]
 tempfile="3"

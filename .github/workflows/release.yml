@@ -1,0 +1,84 @@
+name: Release Meguri
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: meguri-release
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx "pkgver=$version" packaging/PKGBUILD
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+
+  arch:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and install in a clean Arch container
+        run: |
+          mkdir "$RUNNER_TEMP/package"
+          docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/package:/out" archlinux:base-devel bash -euc '
+            pacman -Syu --noconfirm --needed rust lld qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg noto-fonts-cjk python curl desktop-file-utils
+            useradd -m builder
+            cp -R /source /home/builder/project
+            chown -R builder:builder /home/builder/project
+            cd /home/builder/project/packaging
+            runuser -u builder -- env HOME=/home/builder QT_QPA_PLATFORM=offscreen makepkg --noconfirm
+            pkg=(meguri-srs-[0-9]*-x86_64.pkg.tar.zst)
+            pacman -U --noconfirm "${pkg[0]}"
+            desktop-file-validate /usr/share/applications/meguri-srs.desktop
+            cd ..
+            runuser -u builder -- env HOME=/home/builder bash tests/smoke.sh /usr/bin/meguri-srs
+            # Keep epoch in pacman metadata, omit the colon from the GitHub asset name.
+            name=${pkg[0]/1:/}
+            cp "packaging/${pkg[0]}" "/out/$name"
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Meguri-arch-x64
+          path: ${{ runner.temp }}/package/meguri-srs-*.pkg.tar.zst
+          if-no-files-found: error
+
+  publish:
+    needs: [version, arch, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Meguri-*
+          merge-multiple: true
+          path: dist
+      - name: Verify the assets and publish this commit
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          pkg="meguri-srs-$VERSION-1-x86_64.pkg.tar.zst"
+          base="Meguri-$VERSION-windows-x64"
+          unzip -tq "$base.zip"
+          sha256sum "$pkg" "$base.zip" "$base-setup.exe" > SHA256SUMS
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Meguri $VERSION" --notes "Интервальные повторения на Rust и Qt. Для Windows x64 выберите установщик или переносимый ZIP. Для Arch Linux x86_64 доступен пакет pacman. Сборки не подписаны. Перед обновлением с Kioku сохраните полную копию коллекции. [Установка и переход](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md)." \
+            "$pkg" "$base.zip" "$base-setup.exe" SHA256SUMS

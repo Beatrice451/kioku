@@ -1715,7 +1715,7 @@ ApplicationWindow {
                 }
                 T {
                     Layout.columnSpan: settingsContent.columns
-                    text: "Meguri  0.1.0 beta 1    ·    " + (db.demo ? w.t("Demo collection") : w.t("Local collection"))
+                    text: "Meguri  0.1.0    ·    " + (db.demo ? w.t("Demo collection") : w.t("Local collection"))
                         + w.t("\nPitch: Uros O. (Kanjium)   ·   Audio: Tofugu & WaniKani   ·   CC BY-SA 4.0")
                     horizontalAlignment: Text.AlignHCenter
                     Layout.fillWidth: true

@@ -1,6 +1,7 @@
 # Local build from an unpacked checkout. Run makepkg -si in packaging.
 pkgname=meguri-srs
-pkgver=0.1.0.beta1
+pkgver=0.1.0
+epoch=1
 pkgrel=1
 pkgdesc='Local spaced repetition with Japanese reading support'
 url='https://github.com/Beatrice451/meguri-srs'

@@ -1,5 +1,7 @@
 name: Test Windows x64
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 
@@ -50,6 +52,11 @@ jobs:
       - run: |
           rustup default stable-x86_64-pc-windows-msvc
           python packaging/windows/build.py --installer
+      - name: Test ZIP, installation and removal on the runner
+        shell: pwsh
+        env:
+          TEST_RUNNER: ${{ runner.environment }}
+        run: ./tests/windows-package.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Meguri-windows-x64
